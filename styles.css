@@ -127,3 +127,5 @@ body.theme-crimson { --accent: #f43f5e; --accent-dark: #be123c; background: radi
   .news-card, .news-card:hover { transform: none; transition: none; }
   html { scroll-behavior: auto; }
 }
+
+.logo-img { width:44px; height:44px; border-radius:12px; object-fit:cover; box-shadow:0 8px 24px rgba(168,85,247,.35); }
