@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://mroksz.github.io/respawn-noticias/sitemap.xml

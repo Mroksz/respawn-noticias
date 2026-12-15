@@ -5,6 +5,7 @@ const SOURCES = [
   { name: "Eurogamer", feed: "https://www.eurogamer.es/feed" },
   { name: "Vandal", feed: "https://vandal.elespanol.com/rss" },
   { name: "Nintenderos", feed: "https://www.nintenderos.com/feed/" },
+  { name: "Hobby Consolas", feed: "https://www.hobbyconsolas.com/rss" },
 ];
 
 const state = { items: [], source: "Todas", query: "" };
@@ -114,7 +115,7 @@ function cardHtml(item) {
     <div class="p-6 flex flex-col flex-1 font-inter">
       <div class="flex items-center justify-between mb-3">
         <span class="source-badge">${escapeHtml(item.source)}</span>
-        <time class="text-xs text-gray-500">${timeAgo(item.date)}</time>
+        <time datetime="${item.date.toISOString()}" class="text-xs text-gray-500">${timeAgo(item.date)}</time>
       </div>
       <h3 class="text-lg font-bold leading-snug text-white">${escapeHtml(item.title)}</h3>
       ${item.summary ? `<p class="mt-3 text-sm text-gray-400 leading-relaxed font-light flex-1">${escapeHtml(item.summary)}…</p>` : '<div class="flex-1"></div>'}
@@ -140,7 +141,7 @@ function render() {
         <div class="flex items-center gap-3 mb-4">
           <span class="source-badge">${escapeHtml(first.source)}</span>
           <span class="text-xs font-bold uppercase tracking-widest text-white bg-red-600 rounded px-2 py-0.5">Último momento</span>
-          <time class="text-xs text-gray-500">${timeAgo(first.date)}</time>
+          <time datetime="${first.date.toISOString()}" class="text-xs text-gray-500">${timeAgo(first.date)}</time>
         </div>
         <h2 class="text-2xl md:text-4xl font-bold leading-tight text-white">${escapeHtml(first.title)}</h2>
         ${first.summary ? `<p class="mt-4 text-gray-400 leading-relaxed font-light">${escapeHtml(first.summary)}…</p>` : ""}
