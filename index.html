@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="es" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RESPAWN | Noticias gaming de último momento</title>
+  <meta name="description" content="RESPAWN: noticias gaming de último momento en español, con enlace directo al reportaje oficial de cada fuente." />
+  <meta property="og:title" content="RESPAWN | Noticias gaming" />
+  <meta property="og:description" content="Lo último del mundo gaming, en español y con fuente oficial." />
+  <meta property="og:type" content="website" />
+  <meta name="theme-color" content="#0a0a12" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23a855f7'/%3E%3Ctext x='50' y='68' font-size='56' font-family='Arial Black' font-weight='900' fill='white' text-anchor='middle'%3ER%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <style>
+    html, body { background: #050505; color: #fff; margin: 0; }
+  </style>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="theme-purple">
+  <div class="grid-bg"></div>
+  <div class="glow-orb orb-1"></div>
+  <div class="glow-orb orb-2"></div>
+
+  <!-- Ticker última hora -->
+  <div class="ticker-bar">
+    <span class="ticker-label"><span class="live-dot"></span> Última hora</span>
+    <div class="ticker-viewport"><div id="tickerTrack" class="ticker-track">Cargando titulares…</div></div>
+  </div>
+
+  <nav class="sticky top-0 z-50 glass-nav border-b border-white/5">
+    <div class="max-w-7xl mx-auto flex items-center justify-between px-6 py-4">
+      <a href="#" class="flex items-center gap-3">
+        <span class="logo-badge">R</span>
+        <span class="text-xl md:text-2xl font-bold tracking-widest logo-text">RESPAWN</span>
+      </a>
+      <div class="hidden md:flex items-center gap-3">
+        <span id="updatedAt" class="text-xs text-gray-500 font-inter"></span>
+        <button id="refreshBtn" class="nav-btn" title="Actualizar noticias">
+          <i class="fa-solid fa-rotate-right"></i> Actualizar
+        </button>
+        <button id="bgToggle" class="nav-btn icon-only" title="Cambiar color" aria-label="Cambiar color">
+          <i class="fa-solid fa-palette"></i>
+        </button>
+      </div>
+      <button id="bgToggleMobile" class="nav-btn icon-only md:hidden" title="Cambiar color" aria-label="Cambiar color">
+        <i class="fa-solid fa-palette"></i>
+      </button>
+    </div>
+  </nav>
+
+  <header class="relative max-w-7xl mx-auto px-6 pt-14 pb-10 z-10">
+    <p class="section-eyebrow">Noticias gaming · En español</p>
+    <h1 class="text-4xl sm:text-6xl md:text-7xl font-bold tracking-wide leading-[1.05]">
+      Lo último del gaming,<br /><span class="text-gradient">sin perderte nada.</span>
+    </h1>
+    <p class="mt-6 text-gray-300 text-lg font-inter font-light max-w-2xl leading-relaxed">
+      Titulares de último momento de las fuentes gaming en español más importantes.
+      Lee el resumen aquí y abre el <strong class="font-semibold text-white">reportaje oficial</strong> con un clic.
+    </p>
+
+    <div class="mt-9 flex flex-col md:flex-row gap-4 md:items-center">
+      <label class="search-box">
+        <i class="fa-solid fa-magnifying-glass text-gray-500"></i>
+        <input id="searchInput" type="search" placeholder="Buscar juego, consola, compañía…" autocomplete="off" />
+      </label>
+      <div id="sourceFilters" class="flex flex-wrap gap-2"></div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-6 relative z-10 pb-24">
+    <section id="featuredSection" class="mb-12"></section>
+
+    <div class="flex items-end justify-between mb-8">
+      <h2 class="text-2xl md:text-4xl font-bold tracking-wide">Titulares <span class="text-accent">recientes</span></h2>
+      <span id="countLabel" class="text-sm text-gray-500 font-inter"></span>
+    </div>
+
+    <div id="newsGrid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+    <div id="emptyState" class="hidden text-center py-20 text-gray-400 font-inter">
+      <i class="fa-regular fa-newspaper text-4xl mb-4 text-gray-600"></i>
+      <p>No se encontraron noticias con ese filtro.</p>
+    </div>
+    <div id="errorState" class="hidden text-center py-20 text-gray-400 font-inter">
+      <i class="fa-solid fa-triangle-exclamation text-4xl mb-4 text-accent"></i>
+      <p class="mb-6">No pudimos cargar las fuentes en este momento.</p>
+      <button id="retryBtn" class="nav-btn mx-auto">Intentar de nuevo</button>
+    </div>
+
+    <footer class="mt-24 pt-10 border-t border-white/10 text-center text-sm text-gray-500 font-inter">
+      <p class="logo-text text-lg font-bold tracking-widest text-white mb-3">RESPAWN</p>
+      <p>Proyecto de <a class="text-accent hover:text-white transition-colors" href="https://soymr.fun" target="_blank" rel="noopener">SoyMr</a>.
+      Los titulares pertenecen a sus fuentes originales; cada noticia enlaza a su reportaje oficial.</p>
+      <p class="mt-4 text-xs text-gray-600">© <span id="year"></span> RESPAWN</p>
+    </footer>
+  </main>
+
+  <script src="script.js"></script>
+</body>
+</html>
