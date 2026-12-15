@@ -1,26 +1,25 @@
 <!DOCTYPE html>
-<html lang="es" class="scroll-smooth">
+<html lang="es">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>RESPAWN | Noticias gaming de último momento</title>
   <meta name="description" content="RESPAWN: noticias gaming de último momento en español, con enlace directo al reportaje oficial de cada fuente." />
-  <meta property="og:title" content="RESPAWN | Noticias gaming" />
-  <meta property="og:description" content="Lo último del mundo gaming, en español y con fuente oficial." />
-  <meta property="og:type" content="website" />
-  <meta name="theme-color" content="#0a0a12" />
   <meta name="robots" content="index, follow" />
   <meta name="author" content="SoyMr" />
   <meta name="keywords" content="noticias gaming, videojuegos, Xbox, PlayStation, Nintendo, PC gaming, esports, último momento" />
   <link rel="canonical" href="https://mroksz.github.io/respawn-noticias/" />
+  <meta property="og:title" content="RESPAWN | Noticias gaming" />
+  <meta property="og:description" content="Lo último del mundo gaming, en español y con fuente oficial." />
+  <meta property="og:type" content="website" />
   <meta property="og:url" content="https://mroksz.github.io/respawn-noticias/" />
   <meta property="og:site_name" content="RESPAWN" />
   <meta property="og:locale" content="es_MX" />
-  <meta name="twitter:card" content="summary_large_image" />
   <meta property="og:image" content="https://mroksz.github.io/respawn-noticias/logo.webp" />
-  <meta name="twitter:image" content="https://mroksz.github.io/respawn-noticias/logo.webp" />
+  <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="RESPAWN | Noticias gaming de último momento" />
   <meta name="twitter:description" content="Lo último del mundo gaming en español, con enlace al reportaje oficial de cada fuente." />
+  <meta name="twitter:image" content="https://mroksz.github.io/respawn-noticias/logo.webp" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -32,95 +31,96 @@
     "publisher": { "@type": "Person", "name": "SoyMr", "url": "https://soymr.fun" }
   }
   </script>
-
-  <link rel="icon" type="image/webp" href="logo.webp" />
+  <link rel="icon" type="image/svg+xml" href="logo.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
-  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-  <style>
-    html, body { background: #050505; color: #fff; margin: 0; }
-  </style>
+  <script>
+    // Aplica el tema guardado antes de pintar, para evitar parpadeos.
+    (function () {
+      var saved = localStorage.getItem("respawn-appearance");
+      var prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+      document.documentElement.dataset.theme = saved || (prefersDark ? "dark" : "light");
+    })();
+  </script>
   <link rel="stylesheet" href="styles.css" />
 </head>
-<body class="theme-purple">
-  <div class="grid-bg"></div>
-  <div class="glow-orb orb-1"></div>
-  <div class="glow-orb orb-2"></div>
-
-  <!-- Ticker última hora -->
-  <div class="ticker-bar">
-    <span class="ticker-label"><span class="live-dot"></span> Última hora</span>
-    <div class="ticker-viewport"><div id="tickerTrack" class="ticker-track">Cargando titulares…</div></div>
+<body>
+  <!-- Barra superior -->
+  <div class="topbar">
+    <div class="wrap topbar-inner">
+      <span id="todayLabel" class="topbar-date"></span>
+      <span class="topbar-note">Noticias gaming en español, actualizadas en vivo</span>
+    </div>
   </div>
 
-  <nav class="sticky top-0 z-50 glass-nav border-b border-white/5">
-    <div class="max-w-7xl mx-auto flex items-center justify-between px-6 py-4">
-      <a href="#" class="flex items-center gap-3">
-        <img src="logo.webp" alt="Logo de RESPAWN" class="logo-img" width="44" height="44" />
-        <span class="text-xl md:text-2xl font-bold tracking-widest logo-text">RESPAWN</span>
+  <!-- Encabezado -->
+  <header class="masthead">
+    <div class="wrap masthead-inner">
+      <a class="brand" href="#" aria-label="RESPAWN, inicio">
+        <img src="logo.svg" alt="" width="44" height="44" />
+        <span class="brand-name">RESPAWN</span>
       </a>
-      <div class="hidden md:flex items-center gap-3">
-        <span id="updatedAt" class="text-xs text-gray-500 font-inter"></span>
-        <button id="refreshBtn" class="nav-btn" title="Actualizar noticias">
-          <i class="fa-solid fa-rotate-right"></i> Actualizar
+      <div class="masthead-actions">
+        <label class="search-box">
+          <i class="fa-solid fa-magnifying-glass"></i>
+          <input id="searchInput" type="search" placeholder="Buscar noticias…" autocomplete="off" aria-label="Buscar noticias" />
+        </label>
+        <button id="refreshBtn" class="icon-btn" title="Actualizar noticias" aria-label="Actualizar noticias">
+          <i class="fa-solid fa-rotate-right"></i>
         </button>
-        <button id="bgToggle" class="nav-btn icon-only" title="Cambiar color" aria-label="Cambiar color">
-          <i class="fa-solid fa-palette"></i>
+        <button id="themeToggle" class="icon-btn" title="Cambiar apariencia" aria-label="Cambiar entre modo claro y oscuro">
+          <i class="fa-solid fa-moon"></i>
         </button>
       </div>
-      <button id="bgToggleMobile" class="nav-btn icon-only md:hidden" title="Cambiar color" aria-label="Cambiar color">
-        <i class="fa-solid fa-palette"></i>
-      </button>
     </div>
-  </nav>
-
-  <header class="relative max-w-7xl mx-auto px-6 pt-14 pb-10 z-10">
-    <p class="section-eyebrow">Noticias gaming · En español</p>
-    <h1 class="text-4xl sm:text-6xl md:text-7xl font-bold tracking-wide leading-[1.05]">
-      Lo último del gaming,<br /><span class="text-gradient">sin perderte nada.</span>
-    </h1>
-    <p class="mt-6 text-gray-300 text-lg font-inter font-light max-w-2xl leading-relaxed">
-      Titulares de último momento de las fuentes gaming en español más importantes.
-      Lee el resumen aquí y abre el <strong class="font-semibold text-white">reportaje oficial</strong> con un clic.
-    </p>
-
-    <div class="mt-9 flex flex-col md:flex-row gap-4 md:items-center">
-      <label class="search-box">
-        <i class="fa-solid fa-magnifying-glass text-gray-500"></i>
-        <input id="searchInput" type="search" placeholder="Buscar juego, consola, compañía…" autocomplete="off" />
-      </label>
-      <div id="sourceFilters" class="flex flex-wrap gap-2"></div>
-    </div>
+    <nav class="wrap source-nav" aria-label="Fuentes">
+      <div id="sourceFilters" class="source-filters"></div>
+      <span id="updatedAt" class="updated-at"></span>
+    </nav>
   </header>
 
-  <main class="max-w-7xl mx-auto px-6 relative z-10 pb-24">
-    <section id="featuredSection" class="mb-12"></section>
+  <!-- Cinta de última hora -->
+  <div class="ticker-bar">
+    <div class="wrap ticker-inner">
+      <span class="ticker-label"><span class="live-dot"></span>Última hora</span>
+      <div class="ticker-viewport"><div id="tickerTrack" class="ticker-track">Cargando titulares…</div></div>
+    </div>
+  </div>
 
-    <div class="flex items-end justify-between mb-8">
-      <h2 class="text-2xl md:text-4xl font-bold tracking-wide">Titulares <span class="text-accent">recientes</span></h2>
-      <span id="countLabel" class="text-sm text-gray-500 font-inter"></span>
+  <main class="wrap main">
+    <section id="featuredSection" class="featured"></section>
+
+    <div class="section-head">
+      <h2>Lo más reciente</h2>
+      <span id="countLabel" class="count-label"></span>
     </div>
 
-    <div id="newsGrid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-6"></div>
-    <div id="emptyState" class="hidden text-center py-20 text-gray-400 font-inter">
-      <i class="fa-regular fa-newspaper text-4xl mb-4 text-gray-600"></i>
+    <div id="newsGrid" class="news-grid"></div>
+
+    <div id="emptyState" class="state hidden">
+      <i class="fa-regular fa-newspaper"></i>
       <p>No se encontraron noticias con ese filtro.</p>
     </div>
-    <div id="errorState" class="hidden text-center py-20 text-gray-400 font-inter">
-      <i class="fa-solid fa-triangle-exclamation text-4xl mb-4 text-accent"></i>
-      <p class="mb-6">No pudimos cargar las fuentes en este momento.</p>
-      <button id="retryBtn" class="nav-btn mx-auto">Intentar de nuevo</button>
+    <div id="errorState" class="state hidden">
+      <i class="fa-solid fa-triangle-exclamation"></i>
+      <p>No pudimos cargar las fuentes en este momento.</p>
+      <button id="retryBtn" class="primary-btn">Intentar de nuevo</button>
     </div>
-
-    <footer class="mt-24 pt-10 border-t border-white/10 text-center text-sm text-gray-500 font-inter">
-      <p class="logo-text text-lg font-bold tracking-widest text-white mb-3">RESPAWN</p>
-      <p>Proyecto de <a class="text-accent hover:text-white transition-colors" href="https://soymr.fun" target="_blank" rel="noopener">SoyMr</a>.
-      Los titulares pertenecen a sus fuentes originales; cada noticia enlaza a su reportaje oficial.</p>
-      <p class="mt-4 text-xs text-gray-600">© <span id="year"></span> RESPAWN</p>
-    </footer>
   </main>
+
+  <footer class="footer">
+    <div class="wrap footer-inner">
+      <a class="brand" href="#">
+        <img src="logo.svg" alt="" width="34" height="34" />
+        <span class="brand-name small">RESPAWN</span>
+      </a>
+      <p>Proyecto de <a href="https://soymr.fun" target="_blank" rel="noopener">SoyMr</a>.
+      Los titulares pertenecen a sus fuentes originales; cada noticia enlaza a su reportaje oficial.</p>
+      <p class="copyright">© <span id="year"></span> RESPAWN</p>
+    </div>
+  </footer>
 
   <script src="script.js"></script>
 </body>

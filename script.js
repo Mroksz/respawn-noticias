@@ -17,20 +17,23 @@ const errorState = document.getElementById("errorState");
 const countLabel = document.getElementById("countLabel");
 const updatedAt = document.getElementById("updatedAt");
 
-/* ---------- Tema de color (como en el portafolio SoyMr) ---------- */
-const themes = ["theme-purple", "theme-blue", "theme-emerald", "theme-crimson"];
-let themeIndex = Math.max(0, themes.indexOf(localStorage.getItem("respawn-theme")));
-document.body.classList.remove(...themes);
-document.body.classList.add(themes[themeIndex]);
-
-function cycleTheme() {
-  document.body.classList.remove(themes[themeIndex]);
-  themeIndex = (themeIndex + 1) % themes.length;
-  document.body.classList.add(themes[themeIndex]);
-  localStorage.setItem("respawn-theme", themes[themeIndex]);
+/* ---------- Apariencia clara / oscura ---------- */
+const themeToggle = document.getElementById("themeToggle");
+function syncThemeIcon() {
+  const dark = document.documentElement.dataset.theme === "dark";
+  themeToggle.innerHTML = `<i class="fa-solid ${dark ? "fa-sun" : "fa-moon"}"></i>`;
+  themeToggle.title = dark ? "Cambiar a modo claro" : "Cambiar a modo oscuro";
 }
-document.getElementById("bgToggle")?.addEventListener("click", cycleTheme);
-document.getElementById("bgToggleMobile")?.addEventListener("click", cycleTheme);
+themeToggle.addEventListener("click", () => {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  localStorage.setItem("respawn-appearance", next);
+  syncThemeIcon();
+});
+syncThemeIcon();
+
+document.getElementById("todayLabel").textContent =
+  new Date().toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
 /* ---------- Utilidades ---------- */
 const escapeHtml = (text = "") =>
@@ -110,15 +113,15 @@ function renderTicker() {
 
 function cardHtml(item) {
   return `
-  <article class="glass-panel news-card">
+  <article class="news-card">
     ${item.image ? `<img src="${escapeHtml(item.image)}" alt="" loading="lazy" onerror="this.remove()" />` : ""}
-    <div class="p-6 flex flex-col flex-1 font-inter">
-      <div class="flex items-center justify-between mb-3">
+    <div class="news-body">
+      <div class="kicker">
         <span class="source-badge">${escapeHtml(item.source)}</span>
         <time datetime="${item.date.toISOString()}" class="text-xs text-gray-500">${timeAgo(item.date)}</time>
       </div>
-      <h3 class="text-lg font-bold leading-snug text-white">${escapeHtml(item.title)}</h3>
-      ${item.summary ? `<p class="mt-3 text-sm text-gray-400 leading-relaxed font-light flex-1">${escapeHtml(item.summary)}…</p>` : '<div class="flex-1"></div>'}
+      <h3>${escapeHtml(item.title)}</h3>
+      ${item.summary ? `<p>${escapeHtml(item.summary)}…</p>` : '<div class="flex-1"></div>'}
       <a class="read-link mt-5" href="${escapeHtml(item.link)}" target="_blank" rel="noopener">
         Leer reportaje oficial <i class="fa-solid fa-arrow-up-right-from-square text-xs"></i>
       </a>
@@ -135,17 +138,17 @@ function render() {
 
   const [first, ...rest] = filtered;
   featured.innerHTML = first ? `
-    <article class="glass-panel news-card md:grid md:grid-cols-2">
-      ${first.image ? `<img src="${escapeHtml(first.image)}" alt="" class="h-full" onerror="this.remove()" />` : ""}
-      <div class="p-8 md:p-12 flex flex-col justify-center font-inter">
-        <div class="flex items-center gap-3 mb-4">
+    <article class="featured-card">
+      ${first.image ? `<img src="${escapeHtml(first.image)}" alt="" onerror="this.remove()" />` : ""}
+      <div class="featured-body">
+        <div class="kicker">
           <span class="source-badge">${escapeHtml(first.source)}</span>
-          <span class="text-xs font-bold uppercase tracking-widest text-white bg-red-600 rounded px-2 py-0.5">Último momento</span>
+          <span class="breaking-badge">Último momento</span>
           <time datetime="${first.date.toISOString()}" class="text-xs text-gray-500">${timeAgo(first.date)}</time>
         </div>
-        <h2 class="text-2xl md:text-4xl font-bold leading-tight text-white">${escapeHtml(first.title)}</h2>
-        ${first.summary ? `<p class="mt-4 text-gray-400 leading-relaxed font-light">${escapeHtml(first.summary)}…</p>` : ""}
-        <a class="read-link mt-7 text-base" href="${escapeHtml(first.link)}" target="_blank" rel="noopener">
+        <h2>${escapeHtml(first.title)}</h2>
+        ${first.summary ? `<p>${escapeHtml(first.summary)}…</p>` : ""}
+        <a class="read-link" href="${escapeHtml(first.link)}" target="_blank" rel="noopener">
           Leer reportaje oficial <i class="fa-solid fa-arrow-up-right-from-square text-xs"></i>
         </a>
       </div>
