@@ -10,11 +10,13 @@ const SOURCES = [
   { name: "El País", category: "Política", feed: "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada" },
   { name: "El Mundo", category: "Política", feed: "https://e00-elmundo.uecdn.es/elmundo/rss/portada.xml" },
   { name: "BBC Mundo", category: "Mundo", feed: "https://feeds.bbci.co.uk/mundo/rss.xml" },
-  { name: "Xataka", category: "Tecnología y redes", feed: "https://www.xataka.com/feedburner.xml" },
-  { name: "Genbeta", category: "Tecnología y redes", feed: "https://www.genbeta.com/feedburner.xml" },
-  { name: "Hipertextual", category: "Tecnología y redes", feed: "https://hipertextual.com/feed" },
+  { name: "Xataka", category: "Redes", feed: "https://www.xataka.com/feedburner.xml" },
+  { name: "Genbeta", category: "Redes", feed: "https://www.genbeta.com/feedburner.xml" },
+  { name: "Hipertextual", category: "Redes", feed: "https://hipertextual.com/feed" },
+  { name: "Espinof", category: "Cine", feed: "https://www.espinof.com/feedburner.xml" },
+  { name: "SensaCine", category: "Cine", feed: "https://www.sensacine.com/rss/noticias.xml" },
 ];
-const CATEGORIES = ["Portada", "Gaming", "Deportes", "Política", "Mundo", "Tecnología y redes"];
+const CATEGORIES = ["Portada", "Gaming", "Cine", "Redes", "Mundo", "Política", "Deportes"];
 
 const state = { items: [], source: "Portada", query: "", appliedQuery: "" };
 
