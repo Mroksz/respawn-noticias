@@ -263,3 +263,28 @@ time { font-size: .8rem; color: var(--muted); }
   border: 1px solid var(--border); border-radius: 999px; padding: 6px 14px; cursor: pointer;
 }
 .clear-search:hover { border-color: var(--accent); }
+
+/* Perfil e intereses */
+.profile-area { display: inline-flex; align-items: center; }
+.profile-chip {
+  display: inline-flex; align-items: center; gap: 9px;
+  border: 1px solid var(--border); border-radius: 999px; padding: 4px 8px 4px 4px;
+  font-size: .88rem; font-weight: 600; background: var(--surface);
+}
+.profile-chip img { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; }
+.profile-chip button { border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 4px; }
+.profile-chip button:hover { color: #dc2626; }
+.interests {
+  border: 1px solid var(--border); border-radius: 6px; padding: 24px; margin-bottom: 30px;
+  background: var(--bg-soft);
+}
+.interests-head h2 { margin: 0; font-size: 1.35rem; }
+.interests-head p { margin: 7px 0 0; color: var(--text-soft); font-size: .93rem; }
+.interest-chips { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 18px; }
+.interest-chip {
+  border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  border-radius: 999px; padding: 9px 16px; cursor: pointer;
+  font: 600 .88rem 'Inter', sans-serif; display: inline-flex; gap: 8px; align-items: center;
+}
+.interest-chip:hover { border-color: var(--accent); }
+.interest-chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }

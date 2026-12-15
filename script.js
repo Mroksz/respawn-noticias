@@ -274,3 +274,99 @@ document.getElementById("year").textContent = new Date().getFullYear();
 
 loadNews();
 setInterval(loadNews, 10 * 60 * 1000); // refresca cada 10 minutos
+
+/* ---------- Cuenta de Google y perfil ---------- */
+// Pega aquí el Client ID de Google Cloud (OAuth) para activar el inicio de sesión.
+const GOOGLE_CLIENT_ID = "";
+
+const profileArea = document.getElementById("profileArea");
+const interestsSection = document.getElementById("interestsSection");
+
+function getProfile() {
+  try { return JSON.parse(localStorage.getItem("respawn-profile")); } catch { return null; }
+}
+function getInterests() {
+  try { return JSON.parse(localStorage.getItem("respawn-interests")) || []; } catch { return []; }
+}
+
+function decodeJwt(token) {
+  const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+  return JSON.parse(decodeURIComponent(escape(atob(payload))));
+}
+
+function renderProfile() {
+  const profile = getProfile();
+  if (profile) {
+    profileArea.innerHTML = `
+      <div class="profile-chip" title="${escapeHtml(profile.email || "")}">
+        <img src="${escapeHtml(profile.picture || "")}" alt="" referrerpolicy="no-referrer" />
+        <span>${escapeHtml(profile.given_name || profile.name || "Mi cuenta")}</span>
+        <button id="signOutBtn" type="button" title="Cerrar sesión"><i class="fa-solid fa-right-from-bracket"></i></button>
+      </div>`;
+    document.getElementById("signOutBtn").addEventListener("click", () => {
+      localStorage.removeItem("respawn-profile");
+      renderProfile();
+    });
+  } else if (GOOGLE_CLIENT_ID) {
+    profileArea.innerHTML = '<div id="googleSignIn"></div>';
+    const init = () => {
+      if (!window.google?.accounts?.id) return setTimeout(init, 300);
+      google.accounts.id.initialize({
+        client_id: GOOGLE_CLIENT_ID,
+        callback: (response) => {
+          const data = decodeJwt(response.credential);
+          localStorage.setItem("respawn-profile", JSON.stringify({
+            name: data.name, given_name: data.given_name,
+            email: data.email, picture: data.picture,
+          }));
+          renderProfile();
+        },
+      });
+      google.accounts.id.renderButton(document.getElementById("googleSignIn"), {
+        theme: document.documentElement.dataset.theme === "dark" ? "filled_black" : "outline",
+        size: "medium", text: "signin_with", shape: "pill", locale: "es",
+      });
+    };
+    init();
+  } else {
+    profileArea.innerHTML = "";
+  }
+  renderInterests();
+}
+
+function renderInterests() {
+  const profile = getProfile();
+  if (!profile) {
+    interestsSection.classList.add("hidden");
+    interestsSection.innerHTML = "";
+    return;
+  }
+  const interests = getInterests();
+  const topics = CATEGORIES.filter((c) => c !== "Portada");
+  interestsSection.classList.remove("hidden");
+  interestsSection.innerHTML = `
+    <div class="interests-head">
+      <h2>Hola, ${escapeHtml(profile.given_name || profile.name || "")}</h2>
+      <p>Marca «Me interesa» en tus temas y te avisaremos cuando haya noticias nuevas.</p>
+    </div>
+    <div class="interest-chips">
+      ${topics.map((topic) => `
+        <button type="button" class="interest-chip ${interests.includes(topic) ? "active" : ""}" data-topic="${escapeHtml(topic)}">
+          <i class="fa-solid ${interests.includes(topic) ? "fa-bell" : "fa-bell-slash"}"></i>
+          ${escapeHtml(topic)} · ${interests.includes(topic) ? "Te interesa" : "Me interesa"}
+        </button>`).join("")}
+    </div>`;
+  interestsSection.querySelectorAll(".interest-chip").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const current = getInterests();
+      const topic = btn.dataset.topic;
+      const next = current.includes(topic)
+        ? current.filter((t) => t !== topic)
+        : [...current, topic];
+      localStorage.setItem("respawn-interests", JSON.stringify(next));
+      renderInterests();
+    });
+  });
+}
+
+renderProfile();
