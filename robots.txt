@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://mroksz.github.io/respawn-noticias/sitemap.xml
+Sitemap: https://respawn.soymr.fun/sitemap.xml
