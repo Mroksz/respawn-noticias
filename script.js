@@ -322,9 +322,11 @@ function renderProfile() {
           renderProfile();
         },
       });
+      const isMobile = window.matchMedia("(max-width: 720px)").matches;
       google.accounts.id.renderButton(document.getElementById("googleSignIn"), {
+        type: isMobile ? "icon" : "standard",
         theme: document.documentElement.dataset.theme === "dark" ? "filled_black" : "outline",
-        size: "medium", text: "signin_with", shape: "pill", locale: "es",
+        size: "large", text: "signin_with", shape: "pill", locale: "es",
       });
     };
     init();

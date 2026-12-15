@@ -288,3 +288,22 @@ time { font-size: .8rem; color: var(--muted); }
 }
 .interest-chip:hover { border-color: var(--accent); }
 .interest-chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* Corrección móvil: nada se sale de la pantalla */
+html, body { overflow-x: hidden; max-width: 100%; }
+.masthead-inner { flex-wrap: wrap; }
+@media (max-width: 720px) {
+  .wrap { padding: 0 16px; }
+  .brand img { width: 36px; height: 36px; }
+  .brand-name { font-size: 1.45rem; }
+  .masthead-actions { width: 100%; }
+  .search-wrap { flex: 1; min-width: 0; }
+  .search-box { width: 100%; }
+  .search-box input { width: 100%; min-width: 0; }
+  .profile-chip span { display: none; }
+  .source-filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .source-filters::-webkit-scrollbar { display: none; }
+  .filter-chip { flex: 0 0 auto; }
+  .featured-body { padding: 22px; }
+  .featured-body h2 { font-size: 1.55rem; }
+}
