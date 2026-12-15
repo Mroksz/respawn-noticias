@@ -277,7 +277,7 @@ setInterval(loadNews, 10 * 60 * 1000); // refresca cada 10 minutos
 
 /* ---------- Cuenta de Google y perfil ---------- */
 // Pega aquí el Client ID de Google Cloud (OAuth) para activar el inicio de sesión.
-const GOOGLE_CLIENT_ID = "";
+const GOOGLE_CLIENT_ID = "842445496017-dlvf3adtqjch8gm1domqkjgdee4vkhuk.apps.googleusercontent.com";
 
 const profileArea = document.getElementById("profileArea");
 const interestsSection = document.getElementById("interestsSection");
