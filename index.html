@@ -34,7 +34,7 @@
   <link rel="icon" type="image/svg+xml" href="logo.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@700;800;900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
   <script>
     // Aplica el tema guardado antes de pintar, para evitar parpadeos.
@@ -51,7 +51,6 @@
   <div class="topbar">
     <div class="wrap topbar-inner">
       <span id="todayLabel" class="topbar-date"></span>
-      <span class="topbar-note">Noticias gaming en español, actualizadas en vivo</span>
     </div>
   </div>
 
@@ -63,10 +62,13 @@
         <span class="brand-name">RESPAWN</span>
       </a>
       <div class="masthead-actions">
-        <label class="search-box">
-          <i class="fa-solid fa-magnifying-glass"></i>
-          <input id="searchInput" type="search" placeholder="Buscar noticias…" autocomplete="off" aria-label="Buscar noticias" />
-        </label>
+        <div class="search-wrap">
+          <label class="search-box">
+            <i class="fa-solid fa-magnifying-glass"></i>
+            <input id="searchInput" type="search" placeholder="Buscar noticias…" autocomplete="off" aria-label="Buscar noticias" role="combobox" aria-expanded="false" aria-controls="searchSuggestions" />
+          </label>
+          <div id="searchSuggestions" class="search-suggestions hidden" role="listbox"></div>
+        </div>
         <button id="refreshBtn" class="icon-btn" title="Actualizar noticias" aria-label="Actualizar noticias">
           <i class="fa-solid fa-rotate-right"></i>
         </button>
@@ -75,7 +77,7 @@
         </button>
       </div>
     </div>
-    <nav class="wrap source-nav" aria-label="Fuentes">
+    <nav class="wrap source-nav" aria-label="Secciones">
       <div id="sourceFilters" class="source-filters"></div>
       <span id="updatedAt" class="updated-at"></span>
     </nav>
@@ -90,6 +92,7 @@
   </div>
 
   <main class="wrap main">
+    <div id="searchBanner" class="search-banner hidden"></div>
     <section id="featuredSection" class="featured"></section>
 
     <div class="section-head">

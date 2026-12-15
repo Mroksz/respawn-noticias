@@ -2,13 +2,21 @@
    Fuentes RSS en español; cada noticia enlaza a su reportaje oficial. */
 
 const SOURCES = [
-  { name: "Eurogamer", feed: "https://www.eurogamer.es/feed" },
-  { name: "Vandal", feed: "https://vandal.elespanol.com/rss" },
-  { name: "Nintenderos", feed: "https://www.nintenderos.com/feed/" },
-  { name: "Hobby Consolas", feed: "https://www.hobbyconsolas.com/rss" },
+  { name: "Eurogamer", category: "Gaming", feed: "https://www.eurogamer.es/feed" },
+  { name: "Vandal", category: "Gaming", feed: "https://vandal.elespanol.com/rss" },
+  { name: "Nintenderos", category: "Gaming", feed: "https://www.nintenderos.com/feed/" },
+  { name: "Hobby Consolas", category: "Gaming", feed: "https://www.hobbyconsolas.com/rss" },
+  { name: "Marca", category: "Deportes", feed: "https://e00-marca.uecdn.es/rss/portada.xml" },
+  { name: "El País", category: "Política", feed: "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada" },
+  { name: "El Mundo", category: "Política", feed: "https://e00-elmundo.uecdn.es/elmundo/rss/portada.xml" },
+  { name: "BBC Mundo", category: "Mundo", feed: "https://feeds.bbci.co.uk/mundo/rss.xml" },
+  { name: "Xataka", category: "Tecnología y redes", feed: "https://www.xataka.com/feedburner.xml" },
+  { name: "Genbeta", category: "Tecnología y redes", feed: "https://www.genbeta.com/feedburner.xml" },
+  { name: "Hipertextual", category: "Tecnología y redes", feed: "https://hipertextual.com/feed" },
 ];
+const CATEGORIES = ["Portada", "Gaming", "Deportes", "Política", "Mundo", "Tecnología y redes"];
 
-const state = { items: [], source: "Todas", query: "" };
+const state = { items: [], source: "Portada", query: "", appliedQuery: "" };
 
 const grid = document.getElementById("newsGrid");
 const featured = document.getElementById("featuredSection");
@@ -68,6 +76,7 @@ async function fetchSource(source) {
     title: stripHtml(item.title),
     link: item.link,
     source: source.name,
+    category: source.category,
     date: new Date(item.pubDate.replace(" ", "T")),
     image: item.thumbnail || item.enclosure?.link || firstImage(item.description || item.content || ""),
     summary: stripHtml(item.description || "").slice(0, 220),
@@ -130,9 +139,19 @@ function cardHtml(item) {
 }
 
 function render() {
+  const banner = document.getElementById("searchBanner");
+  if (state.appliedQuery) {
+    banner.innerHTML = `Todo lo relacionado con <strong>«${escapeHtml(state.appliedQuery)}»</strong>
+      <button id="clearSearch" class="clear-search" type="button">Limpiar búsqueda</button>`;
+    banner.classList.remove("hidden");
+    document.getElementById("clearSearch").addEventListener("click", () => applySearch(""));
+  } else {
+    banner.classList.add("hidden");
+    banner.innerHTML = "";
+  }
   const query = state.query.toLowerCase();
   const filtered = state.items.filter((item) =>
-    (state.source === "Todas" || item.source === state.source) &&
+    (state.source === "Portada" || item.category === state.source) &&
     (!query || `${item.title} ${item.summary}`.toLowerCase().includes(query))
   );
 
@@ -161,9 +180,9 @@ function render() {
 
 /* ---------- Filtros y búsqueda ---------- */
 const filtersBox = document.getElementById("sourceFilters");
-["Todas", ...SOURCES.map((s) => s.name)].forEach((name) => {
+CATEGORIES.forEach((name) => {
   const btn = document.createElement("button");
-  btn.className = "filter-chip" + (name === "Todas" ? " active" : "");
+  btn.className = "filter-chip" + (name === "Portada" ? " active" : "");
   btn.textContent = name;
   btn.addEventListener("click", () => {
     state.source = name;
@@ -173,9 +192,78 @@ const filtersBox = document.getElementById("sourceFilters");
   filtersBox.appendChild(btn);
 });
 
-document.getElementById("searchInput").addEventListener("input", (event) => {
-  state.query = event.target.value.trim();
+const searchInput = document.getElementById("searchInput");
+const suggestionsBox = document.getElementById("searchSuggestions");
+let suggestionIndex = -1;
+
+function applySearch(value) {
+  state.query = value.trim();
+  state.appliedQuery = state.query;
+  searchInput.value = value;
+  hideSuggestions();
   render();
+}
+function hideSuggestions() {
+  suggestionsBox.classList.add("hidden");
+  suggestionsBox.innerHTML = "";
+  searchInput.setAttribute("aria-expanded", "false");
+  suggestionIndex = -1;
+}
+function buildSuggestions(term) {
+  const needle = term.toLowerCase();
+  const popular = ["Xbox", "PlayStation", "Nintendo", "Fútbol", "Champions League", "Inteligencia artificial", "TikTok", "Instagram", "Elecciones", "México"]
+    .filter((word) => word.toLowerCase().includes(needle) && word.toLowerCase() !== needle)
+    .slice(0, 4)
+    .map((word) => ({ label: word, value: word, hint: "Búsqueda frecuente" }));
+  const fromTitles = state.items
+    .filter((item) => item.title.toLowerCase().includes(needle))
+    .slice(0, 6)
+    .map((item) => ({ label: item.title, value: term, hint: item.source }));
+  return [...popular, ...fromTitles].slice(0, 8);
+}
+function showSuggestions() {
+  const term = searchInput.value.trim();
+  if (term.length < 2) return hideSuggestions();
+  const suggestions = buildSuggestions(term);
+  if (!suggestions.length) return hideSuggestions();
+  suggestionsBox.innerHTML = suggestions.map((sug, i) => `
+    <button type="button" role="option" class="suggestion" data-index="${i}" data-value="${escapeHtml(sug.value)}">
+      <i class="fa-solid fa-magnifying-glass"></i>
+      <span class="suggestion-label">${escapeHtml(sug.label)}</span>
+      <span class="suggestion-hint">${escapeHtml(sug.hint)}</span>
+    </button>`).join("");
+  suggestionsBox.classList.remove("hidden");
+  searchInput.setAttribute("aria-expanded", "true");
+  suggestionIndex = -1;
+  suggestionsBox.querySelectorAll(".suggestion").forEach((btn) => {
+    btn.addEventListener("click", () => applySearch(btn.dataset.value));
+  });
+}
+searchInput.addEventListener("input", () => {
+  state.query = searchInput.value.trim();
+  if (!state.query) state.appliedQuery = "";
+  showSuggestions();
+  render();
+});
+searchInput.addEventListener("keydown", (event) => {
+  const options = [...suggestionsBox.querySelectorAll(".suggestion")];
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    if (!options.length) return;
+    event.preventDefault();
+    suggestionIndex = event.key === "ArrowDown"
+      ? Math.min(suggestionIndex + 1, options.length - 1)
+      : Math.max(suggestionIndex - 1, 0);
+    options.forEach((opt, i) => opt.classList.toggle("active", i === suggestionIndex));
+  } else if (event.key === "Enter") {
+    event.preventDefault();
+    const chosen = options[suggestionIndex];
+    applySearch(chosen ? chosen.dataset.value : searchInput.value);
+  } else if (event.key === "Escape") {
+    hideSuggestions();
+  }
+});
+document.addEventListener("click", (event) => {
+  if (!event.target.closest(".search-wrap")) hideSuggestions();
 });
 
 document.getElementById("refreshBtn")?.addEventListener("click", loadNews);

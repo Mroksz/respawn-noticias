@@ -217,3 +217,49 @@ time { font-size: .8rem; color: var(--muted); }
   .news-card, .news-card:hover { transform: none; transition: none; }
   html { scroll-behavior: auto; }
 }
+
+/* ===== Estilo periódico serio (NYT / El Mundo) ===== */
+.brand-name { font-family: 'Playfair Display', Georgia, serif; font-weight: 900; letter-spacing: .01em; font-size: 2rem; }
+.masthead { border-bottom: 1px solid var(--text); box-shadow: 0 3px 0 -2px var(--text); }
+.featured-body h2, .news-body h3, .section-head h2 { font-family: 'Playfair Display', Georgia, serif; }
+.featured-body h2 { font-weight: 800; }
+.news-body h3 { font-weight: 700; }
+.news-card, .featured-card { border-radius: 4px; box-shadow: none; }
+.news-card:hover { transform: none; box-shadow: none; border-color: var(--muted); }
+.news-card img, .featured-card img { border-radius: 0; }
+.source-badge { color: var(--text); }
+.read-link { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+.read-link:hover { color: var(--accent); }
+.filter-chip { font-family: 'Archivo', sans-serif; text-transform: uppercase; letter-spacing: .06em; font-size: .78rem; border-radius: 4px; }
+.filter-chip.active { background: var(--text); color: var(--bg); }
+.section-head { border-bottom: 1px solid var(--text); box-shadow: 0 3px 0 -2px var(--text); }
+.search-box { border-radius: 4px; }
+.icon-btn { border-radius: 4px; }
+
+/* Buscador con sugerencias */
+.search-wrap { position: relative; }
+.search-suggestions {
+  position: absolute; top: calc(100% + 8px); right: 0; width: min(440px, 88vw);
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: 0 18px 44px rgba(0,0,0,.18); overflow: hidden; z-index: 80; padding: 6px;
+}
+.suggestion {
+  display: flex; align-items: center; gap: 11px; width: 100%; text-align: left;
+  border: 0; background: transparent; color: var(--text); cursor: pointer;
+  padding: 10px 12px; border-radius: 7px; font: 500 .92rem 'Inter', sans-serif;
+}
+.suggestion i { color: var(--muted); font-size: .82rem; flex: 0 0 auto; }
+.suggestion-label { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.suggestion-hint { color: var(--muted); font-size: .74rem; flex: 0 0 auto; }
+.suggestion:hover, .suggestion.active { background: var(--bg-soft); }
+
+.search-banner {
+  font-family: 'Playfair Display', Georgia, serif; font-size: 1.45rem; font-weight: 700;
+  padding: 4px 0 20px; margin-bottom: 26px; border-bottom: 1px solid var(--border);
+  display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap;
+}
+.clear-search {
+  font: 600 .8rem 'Inter', sans-serif; color: var(--accent); background: none;
+  border: 1px solid var(--border); border-radius: 999px; padding: 6px 14px; cursor: pointer;
+}
+.clear-search:hover { border-color: var(--accent); }
