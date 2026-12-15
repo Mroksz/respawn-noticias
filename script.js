@@ -349,7 +349,7 @@ function renderInterests() {
   interestsSection.innerHTML = `
     <div class="interests-head">
       <h2>Hola, ${escapeHtml(profile.given_name || profile.name || "")}</h2>
-      <p>Marca «Me interesa» en tus temas y te avisaremos cuando haya noticias nuevas.</p>
+      <p>Marca «Me interesa» en tus temas para guardar tus preferencias en tu perfil. Los avisos por correo o WhatsApp llegarán en una siguiente etapa.</p>
     </div>
     <div class="interest-chips">
       ${topics.map((topic) => `
