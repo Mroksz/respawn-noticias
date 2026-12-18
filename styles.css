@@ -1,4 +1,4 @@
-/* RESPAWN — diseño editorial limpio, modo claro y oscuro */
+/* RESPAWN — diseño editorial limpio, fondo blanco fijo */
 
 :root {
   --accent: #7c3aed;
@@ -20,18 +20,6 @@ html[data-theme="light"] {
   --shadow: 0 1px 2px rgba(16, 18, 24, .05), 0 10px 30px rgba(16, 18, 24, .06);
 }
 
-html[data-theme="dark"] {
-  --bg: #0e0f13;
-  --bg-soft: #15171d;
-  --surface: #171922;
-  --text: #f3f4f6;
-  --text-soft: #b8bdc9;
-  --muted: #7d8494;
-  --border: #262a35;
-  --topbar-bg: #08090c;
-  --topbar-text: #aab0bd;
-  --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 12px 32px rgba(0, 0, 0, .35);
-}
 
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
@@ -265,29 +253,43 @@ time { font-size: .8rem; color: var(--muted); }
 .clear-search:hover { border-color: var(--accent); }
 
 /* Perfil e intereses */
-.profile-area { display: inline-flex; align-items: center; }
+.profile-area { display: inline-flex; align-items: center; position: relative; }
 .profile-chip {
   display: inline-flex; align-items: center; gap: 9px;
-  border: 1px solid var(--border); border-radius: 999px; padding: 4px 8px 4px 4px;
-  font-size: .88rem; font-weight: 600; background: var(--surface);
+  border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px 4px 4px;
+  font: 600 .88rem 'Inter', sans-serif; background: #fff; color: var(--text); cursor: pointer;
 }
+.profile-chip:hover { border-color: var(--accent); }
 .profile-chip img { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; }
-.profile-chip button { border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 4px; }
-.profile-chip button:hover { color: #dc2626; }
-.interests {
-  border: 1px solid var(--border); border-radius: 6px; padding: 24px; margin-bottom: 30px;
-  background: var(--bg-soft);
+.profile-chevron { font-size: .68rem; color: var(--muted); }
+.profile-menu {
+  position: absolute; top: calc(100% + 10px); right: 0; z-index: 90;
+  width: min(360px, calc(100vw - 32px)); background: #fff; color: var(--text);
+  border: 1px solid var(--border); border-radius: 14px; padding: 18px;
+  box-shadow: 0 22px 55px rgba(16, 18, 24, .18);
 }
-.interests-head h2 { margin: 0; font-size: 1.35rem; }
-.interests-head p { margin: 7px 0 0; color: var(--text-soft); font-size: .93rem; }
-.interest-chips { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 18px; }
+.profile-menu-head { display: flex; align-items: center; gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
+.profile-menu-head img { width: 46px; height: 46px; border-radius: 50%; object-fit: cover; }
+.profile-menu-head div { min-width: 0; display: grid; gap: 2px; }
+.profile-menu-head strong, .profile-menu-head span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.profile-menu-head span { color: var(--muted); font-size: .84rem; }
+.profile-menu-section { padding: 16px 0; }
+.profile-menu-section h3 { margin: 0; font-size: 1rem; }
+.profile-menu-section h3 i { color: var(--accent); margin-right: 6px; }
+.profile-menu-section p { margin: 6px 0 0; color: var(--text-soft); font-size: .88rem; }
+.interest-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .interest-chip {
-  border: 1px solid var(--border); background: var(--surface); color: var(--text);
-  border-radius: 999px; padding: 9px 16px; cursor: pointer;
-  font: 600 .88rem 'Inter', sans-serif; display: inline-flex; gap: 8px; align-items: center;
+  border: 1px solid var(--border); background: #fff; color: var(--text);
+  border-radius: 999px; padding: 8px 13px; cursor: pointer;
+  font: 600 .84rem 'Inter', sans-serif; display: inline-flex; gap: 7px; align-items: center;
 }
 .interest-chip:hover { border-color: var(--accent); }
 .interest-chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.profile-signout {
+  width: 100%; border: 0; border-top: 1px solid var(--border); background: transparent;
+  color: #dc2626; cursor: pointer; padding: 14px 0 0; text-align: left;
+  font: 600 .9rem 'Inter', sans-serif;
+}
 
 /* Corrección móvil: nada se sale de la pantalla */
 html, body { overflow-x: hidden; max-width: 100%; }

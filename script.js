@@ -27,20 +27,9 @@ const errorState = document.getElementById("errorState");
 const countLabel = document.getElementById("countLabel");
 const updatedAt = document.getElementById("updatedAt");
 
-/* ---------- Apariencia clara / oscura ---------- */
-const themeToggle = document.getElementById("themeToggle");
-function syncThemeIcon() {
-  const dark = document.documentElement.dataset.theme === "dark";
-  themeToggle.innerHTML = `<i class="fa-solid ${dark ? "fa-sun" : "fa-moon"}"></i>`;
-  themeToggle.title = dark ? "Cambiar a modo claro" : "Cambiar a modo oscuro";
-}
-themeToggle.addEventListener("click", () => {
-  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-  document.documentElement.dataset.theme = next;
-  localStorage.setItem("respawn-appearance", next);
-  syncThemeIcon();
-});
-syncThemeIcon();
+/* Fondo blanco fijo */
+document.documentElement.dataset.theme = "light";
+localStorage.removeItem("respawn-appearance");
 
 document.getElementById("todayLabel").textContent =
   new Date().toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
@@ -280,7 +269,6 @@ setInterval(loadNews, 10 * 60 * 1000); // refresca cada 10 minutos
 const GOOGLE_CLIENT_ID = "842445496017-dlvf3adtqjch8gm1domqkjgdee4vkhuk.apps.googleusercontent.com";
 
 const profileArea = document.getElementById("profileArea");
-const interestsSection = document.getElementById("interestsSection");
 
 function getProfile() {
   try { return JSON.parse(localStorage.getItem("respawn-profile")); } catch { return null; }
@@ -294,15 +282,65 @@ function decodeJwt(token) {
   return JSON.parse(decodeURIComponent(escape(atob(payload))));
 }
 
-function renderProfile() {
+function profileMenuHtml(profile) {
+  const interests = getInterests();
+  const topics = CATEGORIES.filter((c) => c !== "Portada");
+  return `
+    <div id="profileMenu" class="profile-menu hidden" role="menu" aria-label="Mi perfil e intereses">
+      <div class="profile-menu-head">
+        <img src="${escapeHtml(profile.picture || "")}" alt="" referrerpolicy="no-referrer" />
+        <div>
+          <strong>${escapeHtml(profile.name || profile.given_name || "Mi cuenta")}</strong>
+          <span>${escapeHtml(profile.email || "")}</span>
+        </div>
+      </div>
+      <div class="profile-menu-section">
+        <h3><i class="fa-solid fa-bell"></i> Me interesa</h3>
+        <p>Toca tus temas para guardarlos en tu perfil.</p>
+        <div class="interest-chips">
+          ${topics.map((topic) => `
+            <button type="button" class="interest-chip ${interests.includes(topic) ? "active" : ""}" data-topic="${escapeHtml(topic)}" aria-pressed="${interests.includes(topic)}">
+              <i class="fa-solid ${interests.includes(topic) ? "fa-bell" : "fa-bell-slash"}"></i>
+              ${escapeHtml(topic)} · ${interests.includes(topic) ? "Te interesa" : "Me interesa"}
+            </button>`).join("")}
+        </div>
+      </div>
+      <button id="signOutBtn" class="profile-signout" type="button">
+        <i class="fa-solid fa-right-from-bracket"></i> Cerrar sesión
+      </button>
+    </div>`;
+}
+
+function renderProfile(openMenu = false) {
   const profile = getProfile();
   if (profile) {
     profileArea.innerHTML = `
-      <div class="profile-chip" title="${escapeHtml(profile.email || "")}">
+      <button id="profileBtn" class="profile-chip" type="button" aria-haspopup="true" aria-expanded="${openMenu}" title="Mi perfil y mis intereses">
         <img src="${escapeHtml(profile.picture || "")}" alt="" referrerpolicy="no-referrer" />
         <span>${escapeHtml(profile.given_name || profile.name || "Mi cuenta")}</span>
-        <button id="signOutBtn" type="button" title="Cerrar sesión"><i class="fa-solid fa-right-from-bracket"></i></button>
-      </div>`;
+        <i class="fa-solid fa-chevron-down profile-chevron"></i>
+      </button>
+      ${profileMenuHtml(profile)}`;
+    const menu = document.getElementById("profileMenu");
+    if (openMenu) menu.classList.remove("hidden");
+    document.getElementById("profileBtn").addEventListener("click", (event) => {
+      event.stopPropagation();
+      const willOpen = menu.classList.contains("hidden");
+      menu.classList.toggle("hidden", !willOpen);
+      event.currentTarget.setAttribute("aria-expanded", String(willOpen));
+    });
+    menu.addEventListener("click", (event) => event.stopPropagation());
+    menu.querySelectorAll(".interest-chip").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const current = getInterests();
+        const topic = btn.dataset.topic;
+        const next = current.includes(topic)
+          ? current.filter((t) => t !== topic)
+          : [...current, topic];
+        localStorage.setItem("respawn-interests", JSON.stringify(next));
+        renderProfile(true);
+      });
+    });
     document.getElementById("signOutBtn").addEventListener("click", () => {
       localStorage.removeItem("respawn-profile");
       renderProfile();
@@ -319,13 +357,13 @@ function renderProfile() {
             name: data.name, given_name: data.given_name,
             email: data.email, picture: data.picture,
           }));
-          renderProfile();
+          renderProfile(true);
         },
       });
       const isMobile = window.matchMedia("(max-width: 720px)").matches;
       google.accounts.id.renderButton(document.getElementById("googleSignIn"), {
         type: isMobile ? "icon" : "standard",
-        theme: document.documentElement.dataset.theme === "dark" ? "filled_black" : "outline",
+        theme: "outline",
         size: "large", text: "signin_with", shape: "pill", locale: "es",
       });
     };
@@ -333,42 +371,20 @@ function renderProfile() {
   } else {
     profileArea.innerHTML = "";
   }
-  renderInterests();
 }
 
-function renderInterests() {
-  const profile = getProfile();
-  if (!profile) {
-    interestsSection.classList.add("hidden");
-    interestsSection.innerHTML = "";
-    return;
+document.addEventListener("click", () => {
+  const menu = document.getElementById("profileMenu");
+  const btn = document.getElementById("profileBtn");
+  if (menu && !menu.classList.contains("hidden")) {
+    menu.classList.add("hidden");
+    btn?.setAttribute("aria-expanded", "false");
   }
-  const interests = getInterests();
-  const topics = CATEGORIES.filter((c) => c !== "Portada");
-  interestsSection.classList.remove("hidden");
-  interestsSection.innerHTML = `
-    <div class="interests-head">
-      <h2>Hola, ${escapeHtml(profile.given_name || profile.name || "")}</h2>
-      <p>Marca «Me interesa» en tus temas para guardar tus preferencias en tu perfil. Los avisos por correo o WhatsApp llegarán en una siguiente etapa.</p>
-    </div>
-    <div class="interest-chips">
-      ${topics.map((topic) => `
-        <button type="button" class="interest-chip ${interests.includes(topic) ? "active" : ""}" data-topic="${escapeHtml(topic)}">
-          <i class="fa-solid ${interests.includes(topic) ? "fa-bell" : "fa-bell-slash"}"></i>
-          ${escapeHtml(topic)} · ${interests.includes(topic) ? "Te interesa" : "Me interesa"}
-        </button>`).join("")}
-    </div>`;
-  interestsSection.querySelectorAll(".interest-chip").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const current = getInterests();
-      const topic = btn.dataset.topic;
-      const next = current.includes(topic)
-        ? current.filter((t) => t !== topic)
-        : [...current, topic];
-      localStorage.setItem("respawn-interests", JSON.stringify(next));
-      renderInterests();
-    });
-  });
-}
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  document.getElementById("profileMenu")?.classList.add("hidden");
+  document.getElementById("profileBtn")?.setAttribute("aria-expanded", "false");
+});
 
 renderProfile();

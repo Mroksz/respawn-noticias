@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -36,15 +36,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@700;800;900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-  <script>
-    // Aplica el tema guardado antes de pintar, para evitar parpadeos.
-    (function () {
-      var saved = localStorage.getItem("respawn-appearance");
-      var prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-      document.documentElement.dataset.theme = saved || (prefersDark ? "dark" : "light");
-    })();
-  </script>
-  <link rel="stylesheet" href="styles.css?v=20261215-2" />
+  <link rel="stylesheet" href="styles.css?v=20261217-1" />
 </head>
 <body>
   <!-- Barra superior -->
@@ -73,9 +65,6 @@
           <i class="fa-solid fa-rotate-right"></i>
         </button>
         <div id="profileArea" class="profile-area"></div>
-        <button id="themeToggle" class="icon-btn" title="Cambiar apariencia" aria-label="Cambiar entre modo claro y oscuro">
-          <i class="fa-solid fa-moon"></i>
-        </button>
       </div>
     </div>
     <nav class="wrap source-nav" aria-label="Secciones">
@@ -94,7 +83,6 @@
 
   <main class="wrap main">
     <div id="searchBanner" class="search-banner hidden"></div>
-    <section id="interestsSection" class="interests hidden"></section>
     <section id="featuredSection" class="featured"></section>
 
     <div class="section-head">
@@ -128,6 +116,6 @@
   </footer>
 
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script src="script.js?v=20261215-2"></script>
+  <script src="script.js?v=20261217-1"></script>
 </body>
 </html>
