@@ -1,7 +1,8 @@
 name: RESPAWN — Avisos por correo
 
-# Desactivado por defecto: solo corre a mano (workflow_dispatch).
-# Cuando Jaret tenga Resend + secretos, descomentar el schedule.
+# Programado 3 veces al día (8:00, 14:00 y 20:00 en Mérida, UTC-6)
+# y también a mano (workflow_dispatch, con dry_run por defecto).
+# En schedule no hay inputs, así que corre en modo real (sin dry-run).
 on:
   workflow_dispatch:
     inputs:
@@ -9,8 +10,8 @@ on:
         description: "Solo imprimir qué enviaría (sin enviar)"
         type: boolean
         default: true
-  # schedule:
-  #   - cron: "0 14,20 * * *" # 8:00 y 14:00 en Mérida (UTC-6)
+  schedule:
+    - cron: '0 2,14,20 * * *' # 20:00, 8:00 y 14:00 en Mérida (UTC-6)
 
 permissions:
   contents: read
@@ -40,7 +41,7 @@ jobs:
           RESPAWN_FROM: "RESPAWN <avisos@soymr.fun>"
           RESPAWN_UNSUBSCRIBE_EMAIL: avisos@soymr.fun
         run: |
-          if [ "${{ inputs.dry_run }}" = "true" ]; then
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.dry_run }}" = "true" ]; then
             node send-alerts.mjs --dry-run
           else
             node send-alerts.mjs
