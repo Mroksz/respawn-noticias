@@ -55,7 +55,7 @@ Ya **no** hay que generar ni pegar el JSON de clave privada. En GitHub
 Actions, el workflow se autentica en Google Cloud con **Workload
 Identity Federation (WIF)**: GitHub emite un token OIDC de corta vida,
 Google lo intercambia por acceso a una cuenta de servicio y
-`firebase-admin` usa esas credenciales por defecto (ADC).
+`google-auth-library` toma el access token de esas credenciales (ADC, archivo `external_account`) y el script habla con Firestore por REST; `firebase-admin` no se usa porque su ADC rechaza ese formato.
 
 Configuración (una sola vez, en Google Cloud + GitHub):
 1. En Google Cloud (proyecto `respawn-6c32d`): crear un *Workload

@@ -12,9 +12,11 @@
  * Variables de entorno (secretos, nunca en el repo):
  *   RESEND_API_KEY                 clave de Resend
  *   (Firebase) Sin clave privada: en GitHub Actions se usa Workload
- *   Identity Federation (google-github-actions/auth) y el script toma
- *   las credenciales por defecto (ADC). FIREBASE_SERVICE_ACCOUNT (JSON
- *   o ruta) sigue aceptado como respaldo, pero ya no es necesario.
+ *   Identity Federation (google-github-actions/auth), que deja un
+ *   archivo external_account en GOOGLE_APPLICATION_CREDENTIALS.
+ *   google-auth-library lo soporta y el script habla con Firestore
+ *   por REST (firebase-admin 12 no acepta external_account en ADC).
+ *   FIREBASE_SERVICE_ACCOUNT (JSON o ruta) sigue aceptado como respaldo.
  *   RESPAWN_FROM                   remitente, ej. "RESPAWN <avisos@soymr.fun>"
  *   RESPAWN_UNSUBSCRIBE_EMAIL      correo para bajas, ej. avisos@soymr.fun
  * Opcionales:
@@ -22,6 +24,7 @@
  */
 import { createHash } from "node:crypto";
 import { readFileSync, existsSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 
 const DRY_RUN = process.argv.includes("--dry-run");
 const MAX_PER_USER = Number(process.env.ALERT_MAX_PER_USER || 5);
@@ -143,33 +146,131 @@ function emailHtml(user, items) {
   </div></body></html>`;
 }
 
+/* ---------- Firestore por REST ----------
+ * firebase-admin 12.7 applicationDefault() rechaza el archivo
+ * external_account que genera WIF («Invalid contents in the credentials
+ * file»). google-auth-library sí lo soporta: de ahí sacamos el access
+ * token y hablamos con la API REST de Firestore directamente. */
+
+export function fromFirestoreValue(v) {
+  if (!v || typeof v !== "object") return null;
+  if ("nullValue" in v) return null;
+  if ("booleanValue" in v) return v.booleanValue;
+  if ("integerValue" in v) return Number(v.integerValue);
+  if ("doubleValue" in v) return Number(v.doubleValue);
+  if ("stringValue" in v) return v.stringValue;
+  if ("timestampValue" in v) return new Date(v.timestampValue);
+  if ("arrayValue" in v) return (v.arrayValue.values || []).map(fromFirestoreValue);
+  if ("mapValue" in v) return fromFirestoreFields(v.mapValue.fields || {});
+  if ("bytesValue" in v || "referenceValue" in v || "geoPointValue" in v) {
+    return v.bytesValue ?? v.referenceValue ?? v.geoPointValue;
+  }
+  return null;
+}
+
+export function fromFirestoreFields(fields = {}) {
+  return Object.fromEntries(
+    Object.entries(fields).map(([k, v]) => [k, fromFirestoreValue(v)]));
+}
+
+export function toFirestoreValue(value) {
+  if (value === null || value === undefined) return { nullValue: null };
+  if (typeof value === "boolean") return { booleanValue: value };
+  if (typeof value === "number") {
+    return Number.isInteger(value)
+      ? { integerValue: String(value) } : { doubleValue: value };
+  }
+  if (value instanceof Date) return { timestampValue: value.toISOString() };
+  if (Array.isArray(value)) {
+    return { arrayValue: { values: value.map(toFirestoreValue) } };
+  }
+  if (typeof value === "object") {
+    return { mapValue: { fields: toFirestoreFields(value) } };
+  }
+  return { stringValue: String(value) };
+}
+
+export function toFirestoreFields(obj = {}) {
+  return Object.fromEntries(
+    Object.entries(obj).map(([k, v]) => [k, toFirestoreValue(v)]));
+}
+
+export function docToObject(doc) {
+  const name = doc?.name || "";
+  return { uid: name.split("/").pop(), ...fromFirestoreFields(doc?.fields || {}) };
+}
+
 async function loadFirestore() {
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
-  // ADC: google-github-actions/auth (WIF) deja GOOGLE_APPLICATION_CREDENTIALS
-  // apuntando a un archivo de credenciales federadas, sin clave privada.
-  const hasAdc = Boolean(process.env.GOOGLE_APPLICATION_CREDENTIALS)
-    || process.env.GITHUB_ACTIONS === "true";
+  const hasAdc = Boolean(process.env.GOOGLE_APPLICATION_CREDENTIALS);
   if (!raw && !hasAdc) return null;
-  let admin;
+
+  let GoogleAuth;
   try {
-    admin = (await import("firebase-admin")).default;
+    ({ GoogleAuth } = await import("google-auth-library"));
   } catch {
-    console.error("❌ Falta firebase-admin. Corre: cd alerts && npm install");
+    console.error("❌ Falta google-auth-library. Corre: cd alerts && npm install");
     process.exit(1);
   }
-  if (!admin.apps.length) {
-    if (raw) {
-      const credentials = existsSync(raw) ? JSON.parse(readFileSync(raw, "utf8")) : JSON.parse(raw);
-      admin.initializeApp({ credential: admin.credential.cert(credentials) });
-    } else {
-      admin.initializeApp({
-        credential: admin.credential.applicationDefault(),
-        projectId: process.env.FIREBASE_PROJECT_ID
-          || process.env.GOOGLE_CLOUD_PROJECT || "respawn-6c32d",
-      });
-    }
+
+  let credentials = null;
+  if (raw) {
+    credentials = existsSync(raw) ? JSON.parse(readFileSync(raw, "utf8")) : JSON.parse(raw);
   }
-  return admin.firestore();
+  const projectId = process.env.FIREBASE_PROJECT_ID
+    || process.env.GOOGLE_CLOUD_PROJECT || process.env.GCLOUD_PROJECT
+    || credentials?.project_id || "respawn-6c32d";
+  const auth = new GoogleAuth({
+    ...(credentials ? { credentials } : {}),
+    projectId,
+    scopes: ["https://www.googleapis.com/auth/datastore"],
+  });
+  const client = await auth.getClient();
+  const base = `https://firestore.googleapis.com/v1/projects/${projectId}`
+    + "/databases/(default)/documents";
+
+  async function fsFetch(path, options = {}) {
+    const { token } = await client.getAccessToken();
+    if (!token) throw new Error("Google no devolvió access token (revisa WIF/ADC)");
+    const res = await fetch(`${base}${path}`, {
+      ...options,
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+        ...(options.headers || {}),
+      },
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (res.status === 404) return null;
+    if (!res.ok) {
+      throw new Error(`Firestore REST ${res.status} en ${path}: ${(await res.text()).slice(0, 300)}`);
+    }
+    return res.json();
+  }
+
+  return {
+    async listUsers() {
+      const users = [];
+      let pageToken = "";
+      do {
+        const q = new URLSearchParams({ pageSize: "100" });
+        if (pageToken) q.set("pageToken", pageToken);
+        const data = await fsFetch(`/users?${q}`);
+        users.push(...(data?.documents || []).map(docToObject));
+        pageToken = data?.nextPageToken || "";
+      } while (pageToken);
+      return users;
+    },
+    async alertExists(id) {
+      return Boolean(await fsFetch(`/alertLog/${encodeURIComponent(id)}`));
+    },
+    async writeAlert(id, fields) {
+      await fsFetch(`/alertLog/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ fields: toFirestoreFields(fields) }),
+      });
+    },
+  };
 }
 
 const logId = (uid, link) => createHash("sha256").update(`${uid}|${link}`).digest("hex");
@@ -186,8 +287,7 @@ async function main() {
     return;
   }
 
-  const snap = await db.collection("users").get();
-  const users = snap.docs.map((d) => ({ uid: d.id, ...d.data() }))
+  const users = (await db.listUsers())
     .filter((u) => u.email && Array.isArray(u.interests) && u.interests.length
       && u.emailAlerts !== false && !u.unsubscribed);
   console.log(`👥 ${users.length} usuarios con correo e intereses.`);
@@ -197,8 +297,8 @@ async function main() {
     const fresh = [];
     for (const item of matched) {
       if (fresh.length >= MAX_PER_USER) break;
-      const ref = db.collection("alertLog").doc(logId(user.uid, item.link));
-      if (!(await ref.get()).exists) fresh.push({ item, ref });
+      const id = logId(user.uid, item.link);
+      if (!(await db.alertExists(id))) fresh.push({ item, id });
     }
     if (!fresh.length) { console.log(`— ${user.email}: sin novedades`); continue; }
 
@@ -233,15 +333,17 @@ async function main() {
       console.error(`❌ Resend ${res.status} para ${user.email}: ${await res.text()}`);
       continue; // no se marca como enviado: se reintenta en la próxima corrida
     }
-    const batch = db.batch();
-    fresh.forEach(({ item, ref }) => batch.set(ref, {
-      uid: user.uid, email: user.email, link: item.link, title: item.title,
-      source: item.source, sentAt: new Date(),
-    }));
-    await batch.commit();
+    for (const { item, id } of fresh) {
+      await db.writeAlert(id, {
+        uid: user.uid, email: user.email, link: item.link, title: item.title,
+        source: item.source, sentAt: new Date(),
+      });
+    }
     console.log(`✅ Enviado a ${user.email}: ${items.length} noticias`);
   }
   console.log(DRY_RUN ? "✅ Dry-run terminado sin enviar correos." : "✅ Corrida terminada.");
 }
 
-main().catch((err) => { console.error("❌", err.message); process.exit(1); });
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((err) => { console.error("❌", err.message); process.exit(1); });
+}
