@@ -50,12 +50,31 @@ cada usuario.
      → Actions → New secret → nombre `RESEND_API_KEY`.
    - O como variable de entorno donde corra el script.
 
-### 3. Credencial de Firebase (secreto)
-1. Firebase Console → proyecto **respawn-6c32d** → ⚙️ Configuración del
-   proyecto → Cuentas de servicio → **Generar nueva clave privada**.
-   Se descarga un JSON: es una contraseña maestra, tratarla como tal.
-2. Guardar su contenido completo como secreto `FIREBASE_SERVICE_ACCOUNT`
-   (mismo lugar que arriba). Nunca subirlo al repo.
+### 3. Firebase sin clave privada (Workload Identity Federation)
+Ya **no** hay que generar ni pegar el JSON de clave privada. En GitHub
+Actions, el workflow se autentica en Google Cloud con **Workload
+Identity Federation (WIF)**: GitHub emite un token OIDC de corta vida,
+Google lo intercambia por acceso a una cuenta de servicio y
+`firebase-admin` usa esas credenciales por defecto (ADC).
+
+Configuración (una sola vez, en Google Cloud + GitHub):
+1. En Google Cloud (proyecto `respawn-6c32d`): crear un *Workload
+   Identity Pool* y un proveedor OIDC para GitHub
+   (`https://token.actions.githubusercontent.com`), limitado al repo
+   `Mroksz/respawn-noticias`.
+2. Crear/usar una cuenta de servicio con acceso a Firestore y darle al
+   pool permiso `roles/iam.workloadIdentityUser` sobre ella.
+3. En GitHub → repo `respawn-noticias` → Settings → Secrets and
+   variables → Actions → **Variables** (no secretos, no son sensibles):
+   - `WIF_PROVIDER`: `projects/<número>/locations/global/workloadIdentityPools/<pool>/providers/<proveedor>`
+   - `WIF_SERVICE_ACCOUNT`: correo de la cuenta de servicio.
+4. El workflow ya trae `permissions: id-token: write` y el paso
+   `google-github-actions/auth@v2`; si las variables aún no existen, ese
+   paso se salta y el dry-run manual sigue funcionando sin enviar.
+
+Respaldo opcional: si existiera el secreto `FIREBASE_SERVICE_ACCOUNT`
+(JSON), el script lo usa como antes; pero no es necesario ni
+recomendado.
 
 ### 4. Reglas de Firestore adicionales
 Agregar a las reglas actuales (la cuenta de servicio las salta, pero
@@ -92,7 +111,8 @@ Las de `users/{userId}` (solo el propio usuario) y `leaderboard`
 | Variable | Para qué |
 |---|---|
 | `RESEND_API_KEY` | Clave de envío de Resend (secreto) |
-| `FIREBASE_SERVICE_ACCOUNT` | JSON de la cuenta de servicio o ruta al archivo (secreto) |
+| `WIF_PROVIDER` / `WIF_SERVICE_ACCOUNT` | Variables del repo para WIF (no sensibles); el workflow las usa para ADC |
+| `FIREBASE_SERVICE_ACCOUNT` | Opcional/respaldo: JSON de cuenta de servicio (secreto). Ya no necesario |
 | `RESPAWN_FROM` | Remitente, ej. `RESPAWN <avisos@soymr.fun>` |
 | `RESPAWN_UNSUBSCRIBE_EMAIL` | Correo que recibe las bajas |
 | `ALERT_MAX_PER_USER` | Máx. noticias por correo (def. 5) |

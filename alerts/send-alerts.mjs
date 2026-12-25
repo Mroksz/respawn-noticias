@@ -11,7 +11,10 @@
  *
  * Variables de entorno (secretos, nunca en el repo):
  *   RESEND_API_KEY                 clave de Resend
- *   FIREBASE_SERVICE_ACCOUNT       JSON de la cuenta de servicio (o ruta al archivo)
+ *   (Firebase) Sin clave privada: en GitHub Actions se usa Workload
+ *   Identity Federation (google-github-actions/auth) y el script toma
+ *   las credenciales por defecto (ADC). FIREBASE_SERVICE_ACCOUNT (JSON
+ *   o ruta) sigue aceptado como respaldo, pero ya no es necesario.
  *   RESPAWN_FROM                   remitente, ej. "RESPAWN <avisos@soymr.fun>"
  *   RESPAWN_UNSUBSCRIBE_EMAIL      correo para bajas, ej. avisos@soymr.fun
  * Opcionales:
@@ -142,7 +145,11 @@ function emailHtml(user, items) {
 
 async function loadFirestore() {
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
-  if (!raw) return null;
+  // ADC: google-github-actions/auth (WIF) deja GOOGLE_APPLICATION_CREDENTIALS
+  // apuntando a un archivo de credenciales federadas, sin clave privada.
+  const hasAdc = Boolean(process.env.GOOGLE_APPLICATION_CREDENTIALS)
+    || process.env.GITHUB_ACTIONS === "true";
+  if (!raw && !hasAdc) return null;
   let admin;
   try {
     admin = (await import("firebase-admin")).default;
@@ -150,8 +157,18 @@ async function loadFirestore() {
     console.error("❌ Falta firebase-admin. Corre: cd alerts && npm install");
     process.exit(1);
   }
-  const credentials = existsSync(raw) ? JSON.parse(readFileSync(raw, "utf8")) : JSON.parse(raw);
-  if (!admin.apps.length) admin.initializeApp({ credential: admin.credential.cert(credentials) });
+  if (!admin.apps.length) {
+    if (raw) {
+      const credentials = existsSync(raw) ? JSON.parse(readFileSync(raw, "utf8")) : JSON.parse(raw);
+      admin.initializeApp({ credential: admin.credential.cert(credentials) });
+    } else {
+      admin.initializeApp({
+        credential: admin.credential.applicationDefault(),
+        projectId: process.env.FIREBASE_PROJECT_ID
+          || process.env.GOOGLE_CLOUD_PROJECT || "respawn-6c32d",
+      });
+    }
+  }
   return admin.firestore();
 }
 
@@ -163,7 +180,7 @@ async function main() {
 
   const db = await loadFirestore();
   if (!db) {
-    console.log("ℹ️  Sin FIREBASE_SERVICE_ACCOUNT: no se leen usuarios ni se envía nada.");
+    console.log("ℹ️  Sin credenciales de Firebase (ADC/WIF): no se leen usuarios ni se envía nada.");
     console.log("   Configura los secretos según alerts/README.md y vuelve a correr.");
     if (DRY_RUN) console.log("✅ Dry-run terminado sin enviar correos.");
     return;
