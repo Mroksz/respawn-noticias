@@ -37,7 +37,6 @@ jobs:
         working-directory: alerts
         env:
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           RESPAWN_FROM: "RESPAWN <avisos@soymr.fun>"
           RESPAWN_UNSUBSCRIBE_EMAIL: avisos@soymr.fun
         run: |
