@@ -1,0 +1,1 @@
+{"dependencies":{"firebase-admin":"^12.0.0"},"description":"Avisos por correo de «Me interesa» para RESPAWN","engines":{"node":">=18"},"name":"respawn-alerts","private":true,"scripts":{"dry-run":"node send-alerts.mjs --dry-run","send":"node send-alerts.mjs"},"type":"module"}
