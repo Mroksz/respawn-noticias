@@ -44,8 +44,32 @@ function stripHtml(html = "") {
 }
 
 function firstImage(html = "") {
+  // Prefiere la versión más grande del srcset si el feed la trae.
+  const srcset = html.match(/srcset=["']([^"']+)["']/i)?.[1];
+  if (srcset) {
+    const candidates = srcset.split(",").map((part) => {
+      const [url, size] = part.trim().split(/\s+/);
+      return { url, width: parseInt(size) || 0 };
+    }).filter((c) => c.url);
+    if (candidates.length) return candidates.sort((a, b) => b.width - a.width)[0].url;
+  }
   const match = html.match(/<img[^>]+src=["']([^"']+)["']/i);
   return match ? match[1] : "";
+}
+
+/* Muchos feeds entregan miniaturas chicas; pide la versión grande
+   cuando la URL trae el tamaño (BBC, WordPress, CDNs con ?w=, etc.). */
+function hiResImage(url = "") {
+  if (!url) return "";
+  let out = url.replace(/&amp;/g, "&");
+  out = out.replace(/(ichef\.bbci\.co\.uk\/ace\/(?:ws|standard)\/)\d+\//i, "$11024/");
+  out = out.replace(/([?&])(w|width)=\d+/gi, "$1$2=1600");
+  out = out.replace(/([?&])(h|height)=\d+/gi, "$1$2=900");
+  out = out.replace(/([?&])(q|quality)=\d+/gi, "$1$2=95");
+  out = out.replace(/([?&])resize=\d+(?:%2C|,)\d+/gi, "$1resize=1600%2C900");
+  out = out.replace(/-\d{2,4}x\d{2,4}(?=\.(?:jpe?g|png|webp)(?:[?#]|$))/i, "");
+  out = out.replace(/\/(?:resize|thumb|thumbnail)\/\d+x\d+\//i, "/");
+  return out;
 }
 
 function timeAgo(date) {
@@ -69,7 +93,8 @@ async function fetchSource(source) {
     source: source.name,
     category: source.category,
     date: new Date(item.pubDate.replace(" ", "T")),
-    image: item.thumbnail || item.enclosure?.link || firstImage(item.description || item.content || ""),
+    image: hiResImage(item.enclosure?.link || firstImage(item.content || item.description || "") || item.thumbnail || ""),
+    imageFallback: item.thumbnail || item.enclosure?.link || "",
     summary: stripHtml(item.description || "").slice(0, 220),
   })).filter((item) => item.title && item.link && !Number.isNaN(item.date.getTime()));
 }
@@ -114,7 +139,7 @@ function renderTicker() {
 function cardHtml(item) {
   return `
   <article class="news-card">
-    ${item.image ? `<img src="${escapeHtml(item.image)}" alt="" loading="lazy" onerror="this.remove()" />` : ""}
+    ${item.image ? `<img src="${escapeHtml(item.image)}" data-fallback="${escapeHtml(item.imageFallback || "")}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="if(this.dataset.fallback&&this.src!==this.dataset.fallback){this.src=this.dataset.fallback}else{this.remove()}" />` : ""}
     <div class="news-body">
       <div class="kicker">
         <span class="source-badge">${escapeHtml(item.source)}</span>
@@ -149,7 +174,7 @@ function render() {
   const [first, ...rest] = filtered;
   featured.innerHTML = first ? `
     <article class="featured-card">
-      ${first.image ? `<img src="${escapeHtml(first.image)}" alt="" onerror="this.remove()" />` : ""}
+      ${first.image ? `<img src="${escapeHtml(first.image)}" data-fallback="${escapeHtml(first.imageFallback || "")}" alt="" fetchpriority="high" decoding="async" referrerpolicy="no-referrer" onerror="if(this.dataset.fallback&&this.src!==this.dataset.fallback){this.src=this.dataset.fallback}else{this.remove()}" />` : ""}
       <div class="featured-body">
         <div class="kicker">
           <span class="source-badge">${escapeHtml(first.source)}</span>
@@ -283,26 +308,15 @@ function decodeJwt(token) {
 }
 
 function profileMenuHtml(profile) {
-  const interests = getInterests();
-  const topics = CATEGORIES.filter((c) => c !== "Portada");
+  // «Me interesa» está retirado temporalmente a petición de Jaret (2026-12-24).
+  // Las preferencias guardadas en el navegador no se borran.
   return `
-    <div id="profileMenu" class="profile-menu hidden" role="menu" aria-label="Mi perfil e intereses">
+    <div id="profileMenu" class="profile-menu hidden" role="menu" aria-label="Mi perfil">
       <div class="profile-menu-head">
         <img src="${escapeHtml(profile.picture || "")}" alt="" referrerpolicy="no-referrer" />
         <div>
           <strong>${escapeHtml(profile.name || profile.given_name || "Mi cuenta")}</strong>
           <span>${escapeHtml(profile.email || "")}</span>
-        </div>
-      </div>
-      <div class="profile-menu-section">
-        <h3><i class="fa-solid fa-bell"></i> Me interesa</h3>
-        <p>Toca tus temas para guardarlos en tu perfil.</p>
-        <div class="interest-chips">
-          ${topics.map((topic) => `
-            <button type="button" class="interest-chip ${interests.includes(topic) ? "active" : ""}" data-topic="${escapeHtml(topic)}" aria-pressed="${interests.includes(topic)}">
-              <i class="fa-solid ${interests.includes(topic) ? "fa-bell" : "fa-bell-slash"}"></i>
-              ${escapeHtml(topic)} · ${interests.includes(topic) ? "Te interesa" : "Me interesa"}
-            </button>`).join("")}
         </div>
       </div>
       <button id="signOutBtn" class="profile-signout" type="button">
@@ -315,7 +329,7 @@ function renderProfile(openMenu = false) {
   const profile = getProfile();
   if (profile) {
     profileArea.innerHTML = `
-      <button id="profileBtn" class="profile-chip" type="button" aria-haspopup="true" aria-expanded="${openMenu}" title="Mi perfil y mis intereses">
+      <button id="profileBtn" class="profile-chip" type="button" aria-haspopup="true" aria-expanded="${openMenu}" title="Mi perfil">
         <img src="${escapeHtml(profile.picture || "")}" alt="" referrerpolicy="no-referrer" />
         <span>${escapeHtml(profile.given_name || profile.name || "Mi cuenta")}</span>
         <i class="fa-solid fa-chevron-down profile-chevron"></i>
@@ -330,17 +344,6 @@ function renderProfile(openMenu = false) {
       event.currentTarget.setAttribute("aria-expanded", String(willOpen));
     });
     menu.addEventListener("click", (event) => event.stopPropagation());
-    menu.querySelectorAll(".interest-chip").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const current = getInterests();
-        const topic = btn.dataset.topic;
-        const next = current.includes(topic)
-          ? current.filter((t) => t !== topic)
-          : [...current, topic];
-        localStorage.setItem("respawn-interests", JSON.stringify(next));
-        renderProfile(true);
-      });
-    });
     document.getElementById("signOutBtn").addEventListener("click", () => {
       localStorage.removeItem("respawn-profile");
       renderProfile();

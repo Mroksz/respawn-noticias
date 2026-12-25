@@ -309,3 +309,6 @@ html, body { overflow-x: hidden; max-width: 100%; }
   .featured-body { padding: 22px; }
   .featured-body h2 { font-size: 1.55rem; }
 }
+
+/* Imágenes nítidas: sin estirar de más y con render de alta calidad */
+.news-card img, .featured-card img { image-rendering: auto; }
