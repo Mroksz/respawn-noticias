@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 jobs:
   alerts:
@@ -26,6 +27,12 @@ jobs:
       - name: Instalar dependencias
         working-directory: alerts
         run: npm install --omit=dev
+      - name: Autenticar con Google (WIF)
+        if: ${{ vars.WIF_PROVIDER != '' && vars.WIF_SERVICE_ACCOUNT != '' }}
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.WIF_SERVICE_ACCOUNT }}
       - name: Enviar avisos
         working-directory: alerts
         env:
