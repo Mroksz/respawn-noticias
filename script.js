@@ -307,6 +307,64 @@ function decodeJwt(token) {
   return JSON.parse(decodeURIComponent(escape(atob(payload))));
 }
 
+
+/* ---------- Firebase: perfil en la nube (users/{uid}) ---------- */
+// Config pública del proyecto respawn-6c32d (no es una contraseña).
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyCHF-HAS2xBkTGIgLEXYoxRv4hFr40p5Tw",
+  authDomain: "respawn-6c32d.firebaseapp.com",
+  projectId: "respawn-6c32d",
+  storageBucket: "respawn-6c32d.firebasestorage.app",
+  messagingSenderId: "147432865743",
+  appId: "1:147432865743:web:4d0a58741f1e1f0adc5cba",
+  measurementId: "G-ZT22W7M6DM",
+};
+let firebasePromise = null;
+let freshGoogleCredential = null; // solo en memoria, nunca se guarda
+
+function firebaseReady() {
+  if (!firebasePromise) {
+    firebasePromise = (async () => {
+      const [appMod, authMod, fsMod] = await Promise.all([
+        import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js"),
+        import("https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js"),
+        import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js"),
+      ]);
+      const app = appMod.initializeApp(FIREBASE_CONFIG);
+      return { auth: authMod.getAuth(app), db: fsMod.getFirestore(app), authMod, fsMod };
+    })().catch(() => null);
+  }
+  return firebasePromise;
+}
+
+/* Autentica en Firebase con la credencial de Google Identity Services
+   y guarda/actualiza el perfil en Firestore users/{uid}. Si algo falla
+   (sin red, credencial vencida), el sitio sigue con el perfil local. */
+async function syncProfileToFirebase(profile) {
+  if (!profile || !freshGoogleCredential) return;
+  try {
+    const fb = await firebaseReady();
+    if (!fb) return;
+    const credential = fb.authMod.GoogleAuthProvider.credential(freshGoogleCredential);
+    const { user } = await fb.authMod.signInWithCredential(fb.auth, credential);
+    await fb.fsMod.setDoc(fb.fsMod.doc(fb.db, "users", user.uid), {
+      name: profile.name || user.displayName || "",
+      email: profile.email || user.email || "",
+      picture: profile.picture || user.photoURL || "",
+      interests: getInterests(),
+      updatedAt: fb.fsMod.serverTimestamp(),
+    }, { merge: true });
+  } catch { /* degrada al comportamiento local */ }
+}
+
+async function signOutFirebase() {
+  freshGoogleCredential = null;
+  try {
+    const fb = await firebaseReady();
+    if (fb) await fb.authMod.signOut(fb.auth);
+  } catch { /* sin red: la sesión local ya se cerró */ }
+}
+
 function profileMenuHtml(profile) {
   // «Me interesa» está retirado temporalmente a petición de Jaret (2026-12-24).
   // Las preferencias guardadas en el navegador no se borran.
@@ -346,6 +404,7 @@ function renderProfile(openMenu = false) {
     menu.addEventListener("click", (event) => event.stopPropagation());
     document.getElementById("signOutBtn").addEventListener("click", () => {
       localStorage.removeItem("respawn-profile");
+      signOutFirebase();
       renderProfile();
     });
   } else if (GOOGLE_CLIENT_ID) {
@@ -356,11 +415,14 @@ function renderProfile(openMenu = false) {
         client_id: GOOGLE_CLIENT_ID,
         callback: (response) => {
           const data = decodeJwt(response.credential);
-          localStorage.setItem("respawn-profile", JSON.stringify({
+          const profile = {
             name: data.name, given_name: data.given_name,
             email: data.email, picture: data.picture,
-          }));
+          };
+          localStorage.setItem("respawn-profile", JSON.stringify(profile));
+          freshGoogleCredential = response.credential;
           renderProfile(true);
+          syncProfileToFirebase(profile);
         },
       });
       const isMobile = window.matchMedia("(max-width: 720px)").matches;
@@ -391,3 +453,4 @@ document.addEventListener("keydown", (event) => {
 });
 
 renderProfile();
+if (getProfile()) syncProfileToFirebase(getProfile());
