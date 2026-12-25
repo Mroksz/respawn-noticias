@@ -299,8 +299,12 @@ function getProfile() {
   try { return JSON.parse(localStorage.getItem("respawn-profile")); } catch { return null; }
 }
 function getInterests() {
-  try { return JSON.parse(localStorage.getItem("respawn-interests")) || []; } catch { return []; }
+  try { const v = JSON.parse(localStorage.getItem("respawn-interests")); return Array.isArray(v) ? v : []; } catch { return []; }
 }
+function setInterests(list) { localStorage.setItem("respawn-interests", JSON.stringify(list)); }
+function getEmailAlerts() { return localStorage.getItem("respawn-email-alerts") !== "false"; }
+function setEmailAlerts(on) { localStorage.setItem("respawn-email-alerts", String(!!on)); }
+const INTEREST_CATEGORIES = ["Gaming", "Cine", "Redes", "Mundo", "Política", "Deportes"];
 
 function decodeJwt(token) {
   const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
@@ -331,7 +335,13 @@ function firebaseReady() {
         import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js"),
       ]);
       const app = appMod.initializeApp(FIREBASE_CONFIG);
-      return { auth: authMod.getAuth(app), db: fsMod.getFirestore(app), authMod, fsMod };
+      const auth = authMod.getAuth(app);
+      const authReady = new Promise((resolve) => {
+        const unsub = authMod.onAuthStateChanged(auth, (u) => { unsub(); resolve(u); },
+          () => resolve(null));
+        setTimeout(() => resolve(auth.currentUser), 6000);
+      });
+      return { auth, db: fsMod.getFirestore(app), authMod, fsMod, authReady };
     })().catch(() => null);
   }
   return firebasePromise;
@@ -340,21 +350,64 @@ function firebaseReady() {
 /* Autentica en Firebase con la credencial de Google Identity Services
    y guarda/actualiza el perfil en Firestore users/{uid}. Si algo falla
    (sin red, credencial vencida), el sitio sigue con el perfil local. */
+async function firebaseUserFor(profile) {
+  const fb = await firebaseReady();
+  if (!fb) return null;
+  await fb.authReady;
+  let user = fb.auth.currentUser;
+  const email = String(profile?.email || "").toLowerCase();
+  if (user && !user.isAnonymous && String(user.email || "").toLowerCase() === email) return { fb, user };
+  if (freshGoogleCredential) {
+    try {
+      const credential = fb.authMod.GoogleAuthProvider.credential(freshGoogleCredential);
+      ({ user } = await fb.authMod.signInWithCredential(fb.auth, credential));
+      if (String(user.email || "").toLowerCase() === email) return { fb, user };
+    } catch { /* credencial de otro proyecto: se ofrece reconectar */ }
+  }
+  return { fb, user: null };
+}
+
+async function writeProfileDoc(profile) {
+  const session = await firebaseUserFor(profile);
+  if (!session?.user) return false;
+  const { fb, user } = session;
+  await fb.fsMod.setDoc(fb.fsMod.doc(fb.db, "users", user.uid), {
+    name: profile.name || user.displayName || "",
+    email: profile.email || user.email || "",
+    picture: profile.picture || user.photoURL || "",
+    interests: getInterests(),
+    emailAlerts: getEmailAlerts(),
+    updatedAt: fb.fsMod.serverTimestamp(),
+  }, { merge: true });
+  return true;
+}
+
 async function syncProfileToFirebase(profile) {
-  if (!profile || !freshGoogleCredential) return;
-  try {
-    const fb = await firebaseReady();
-    if (!fb) return;
-    const credential = fb.authMod.GoogleAuthProvider.credential(freshGoogleCredential);
-    const { user } = await fb.authMod.signInWithCredential(fb.auth, credential);
-    await fb.fsMod.setDoc(fb.fsMod.doc(fb.db, "users", user.uid), {
-      name: profile.name || user.displayName || "",
-      email: profile.email || user.email || "",
-      picture: profile.picture || user.photoURL || "",
-      interests: getInterests(),
-      updatedAt: fb.fsMod.serverTimestamp(),
-    }, { merge: true });
-  } catch { /* degrada al comportamiento local */ }
+  if (!profile) return false;
+  try { return await writeProfileDoc(profile); } catch { return false; }
+}
+
+/* Guarda intereses + interruptor de correo en Firestore. Si no hay sesión
+   Firebase utilizable, devuelve false y la UI ofrece «Conectar Google». */
+async function syncInterestsToFirebase() {
+  const profile = getProfile();
+  if (!profile) return false;
+  try { return await writeProfileDoc(profile); } catch { return false; }
+}
+
+/* Reconexión directa con Firebase (popup) para poder guardar en la nube. */
+async function reconnectFirebase() {
+  const profile = getProfile();
+  const fb = await firebaseReady();
+  if (!fb || !profile) return false;
+  const provider = new fb.authMod.GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: "select_account" });
+  const { user } = await fb.authMod.signInWithPopup(fb.auth, provider);
+  if (String(user.email || "").toLowerCase() !== String(profile.email || "").toLowerCase()) {
+    await fb.authMod.signOut(fb.auth).catch(() => {});
+    throw new Error("otra-cuenta");
+  }
+  return writeProfileDoc(profile);
 }
 
 async function signOutFirebase() {
@@ -366,8 +419,13 @@ async function signOutFirebase() {
 }
 
 function profileMenuHtml(profile) {
-  // «Me interesa» está retirado temporalmente a petición de Jaret (2026-12-24).
-  // Las preferencias guardadas en el navegador no se borran.
+  const interests = getInterests();
+  const custom = interests.filter((i) => !INTEREST_CATEGORIES.includes(i));
+  const chip = (name) => `
+    <button type="button" class="interest-chip${interests.includes(name) ? " active" : ""}"
+      data-interest="${escapeHtml(name)}" aria-pressed="${interests.includes(name)}">
+      ${interests.includes(name) ? '<i class="fa-solid fa-check"></i>' : ""}${escapeHtml(name)}
+    </button>`;
   return `
     <div id="profileMenu" class="profile-menu hidden" role="menu" aria-label="Mi perfil">
       <div class="profile-menu-head">
@@ -377,10 +435,99 @@ function profileMenuHtml(profile) {
           <span>${escapeHtml(profile.email || "")}</span>
         </div>
       </div>
+      <section class="profile-menu-section" aria-label="Me interesa">
+        <h3><i class="fa-solid fa-heart"></i>Me interesa</h3>
+        <p>Recibe por correo las noticias de tus temas. Elige categorías o agrega palabras clave.</p>
+        <div class="interest-chips">${INTEREST_CATEGORIES.map(chip).join("")}</div>
+        ${custom.length ? `<div class="interest-chips custom-chips">${custom.map((name) => `
+          <button type="button" class="interest-chip active" data-interest="${escapeHtml(name)}"
+            aria-pressed="true" title="Quitar">${escapeHtml(name)} <i class="fa-solid fa-xmark"></i></button>`).join("")}</div>` : ""}
+        <form id="interestForm" class="interest-form">
+          <input id="interestInput" type="text" maxlength="40" autocomplete="off"
+            placeholder="Palabra clave: ej. Xbox, Bad Bunny…" aria-label="Agregar palabra clave" />
+          <button type="submit">Agregar</button>
+        </form>
+        <label class="email-alerts-toggle">
+          <span><strong>Avisos por correo</strong><small>Un resumen con lo nuevo de tus temas.</small></span>
+          <input id="emailAlertsToggle" type="checkbox" ${getEmailAlerts() ? "checked" : ""} />
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+        <p id="interestStatus" class="interest-status" role="status"></p>
+        <button id="reconnectBtn" class="reconnect-btn hidden" type="button">
+          <i class="fa-brands fa-google"></i> Conectar Google para guardar
+        </button>
+      </section>
       <button id="signOutBtn" class="profile-signout" type="button">
         <i class="fa-solid fa-right-from-bracket"></i> Cerrar sesión
       </button>
     </div>`;
+}
+
+function bindInterests(menu) {
+  const status = menu.querySelector("#interestStatus");
+  const reconnectBtn = menu.querySelector("#reconnectBtn");
+  const refresh = () => renderProfile(true);
+  const save = async () => {
+    status.textContent = "Guardando…";
+    const ok = await syncInterestsToFirebase();
+    if (ok) {
+      status.textContent = "✅ Guardado. Te llegarán por correo las noticias de tus temas.";
+      reconnectBtn.classList.add("hidden");
+    } else {
+      status.textContent = "Guardado en este navegador. Conecta Google para activar los correos.";
+      reconnectBtn.classList.remove("hidden");
+    }
+  };
+  menu.querySelectorAll("[data-interest]").forEach((btn) => btn.addEventListener("click", () => {
+    const name = btn.dataset.interest;
+    const list = getInterests();
+    setInterests(list.includes(name) ? list.filter((i) => i !== name) : [...list, name]);
+    refresh();
+    const newMenu = document.getElementById("profileMenu");
+    newMenu?.querySelector("#interestStatus")?.replaceChildren();
+    saveInto(newMenu);
+  }));
+  function saveInto(m) {
+    if (!m) return;
+    const st = m.querySelector("#interestStatus");
+    const rb = m.querySelector("#reconnectBtn");
+    st.textContent = "Guardando…";
+    syncInterestsToFirebase().then((ok) => {
+      st.textContent = ok
+        ? "✅ Guardado. Te llegarán por correo las noticias de tus temas."
+        : "Guardado en este navegador. Conecta Google para activar los correos.";
+      rb.classList.toggle("hidden", ok);
+    });
+  }
+  menu.querySelector("#interestForm")?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const input = menu.querySelector("#interestInput");
+    const value = input.value.trim().replace(/\s+/g, " ");
+    if (!value) return;
+    const list = getInterests();
+    if (!list.some((i) => i.toLowerCase() === value.toLowerCase())) setInterests([...list, value]);
+    refresh();
+    saveInto(document.getElementById("profileMenu"));
+  });
+  menu.querySelector("#emailAlertsToggle")?.addEventListener("change", (event) => {
+    setEmailAlerts(event.target.checked);
+    save();
+  });
+  reconnectBtn?.addEventListener("click", async () => {
+    reconnectBtn.disabled = true;
+    status.textContent = "Conectando con Google…";
+    try {
+      const ok = await reconnectFirebase();
+      status.textContent = ok
+        ? "✅ Conectado y guardado. Te llegarán por correo las noticias de tus temas."
+        : "No se pudo guardar. Inténtalo de nuevo.";
+      if (ok) reconnectBtn.classList.add("hidden");
+    } catch (err) {
+      status.textContent = err?.message === "otra-cuenta"
+        ? "Esa es otra cuenta de Google. Elige la misma de tu perfil."
+        : "No se completó la conexión. Inténtalo de nuevo.";
+    } finally { reconnectBtn.disabled = false; }
+  });
 }
 
 function renderProfile(openMenu = false) {
@@ -402,13 +549,26 @@ function renderProfile(openMenu = false) {
       event.currentTarget.setAttribute("aria-expanded", String(willOpen));
     });
     menu.addEventListener("click", (event) => event.stopPropagation());
+    bindInterests(menu);
     document.getElementById("signOutBtn").addEventListener("click", () => {
       localStorage.removeItem("respawn-profile");
       signOutFirebase();
       renderProfile();
     });
   } else if (GOOGLE_CLIENT_ID) {
-    profileArea.innerHTML = '<div id="googleSignIn"></div>';
+    profileArea.innerHTML = `
+      <button id="interestsGuestBtn" class="interests-guest-btn" type="button"
+        title="Me interesa: inicia sesión con Google para guardar tus temas y recibirlos por correo">
+        <i class="fa-solid fa-heart"></i><span>Me interesa</span>
+      </button>
+      <div id="googleSignIn"></div>
+      <div id="interestsGuestHint" class="interests-guest-hint hidden" role="status">
+        Inicia sesión con Google para guardar tus temas y recibir por correo las noticias que te interesan.
+      </div>`;
+    document.getElementById("interestsGuestBtn").addEventListener("click", (event) => {
+      event.stopPropagation();
+      document.getElementById("interestsGuestHint").classList.toggle("hidden");
+    });
     const init = () => {
       if (!window.google?.accounts?.id) return setTimeout(init, 300);
       google.accounts.id.initialize({
