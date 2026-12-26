@@ -106,6 +106,16 @@ Las de `users/{userId}` (solo el propio usuario) y `leaderboard`
    para anunciar los avisos por correo.
 3. Descomentar el `schedule` del workflow.
 
+## Correos protegidos
+
+El correo de cada usuario **no se guarda en Firestore** en ninguna forma
+recuperable: en `users/{uid}` solo vive `emailHash` (SHA-256). Al enviar,
+el motor consulta el correo por uid en Firebase Auth (Identity Toolkit
+`accounts:lookup`), para lo que la cuenta de servicio `respawn-alerts`
+necesita el rol **Firebase Authentication Admin** además del de Firestore.
+Los logs siempre enmascaran el correo. Si un documento viejo aún trae
+`email` o `emailEnc`, el motor los borra al leerlo.
+
 ## Variables de entorno
 
 | Variable | Para qué |

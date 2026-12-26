@@ -35,6 +35,29 @@ document.getElementById("todayLabel").textContent =
   new Date().toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
 /* ---------- Utilidades ---------- */
+/* Imágenes de noticias: si falla la HD, cae a la miniatura (sin onerror
+   inline, para que el CSP pueda prohibir scripts en línea). */
+document.addEventListener("error", (e) => {
+  const img = e.target;
+  if (img?.tagName !== "IMG" || !img.dataset?.fallback) return;
+  if (img.src !== img.dataset.fallback) img.src = img.dataset.fallback;
+  else img.remove();
+}, true);
+
+/* Imágenes de noticias: si falla la HD, cae a la miniatura (sin onerror
+   inline, para que el CSP pueda prohibir scripts en línea). */
+document.addEventListener("error", (e) => {
+  const img = e.target;
+  if (img?.tagName !== "IMG" || !img.dataset?.fallback) return;
+  if (img.src !== img.dataset.fallback) img.src = img.dataset.fallback;
+  else img.remove();
+}, true);
+
+/* Solo URLs http/https de los feeds: nada de javascript:/data: en href/src. */
+const safeUrl = (url = "") => {
+  try { const u = new URL(url); return ["http:", "https:"].includes(u.protocol) ? u.href : "#"; }
+  catch { return "#"; }
+};
 const escapeHtml = (text = "") =>
   text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -131,7 +154,7 @@ async function loadNews() {
 /* ---------- Render ---------- */
 function renderTicker() {
   const headlines = state.items.slice(0, 10)
-    .map((item) => `<a href="${escapeHtml(item.link)}" target="_blank" rel="noopener">${escapeHtml(item.title)}</a>`)
+    .map((item) => `<a href="${escapeHtml(safeUrl(item.link))}" target="_blank" rel="noopener">${escapeHtml(item.title)}</a>`)
     .join('<span class="ticker-sep">///</span>');
   document.getElementById("tickerTrack").innerHTML = headlines + '<span class="ticker-sep">///</span>' + headlines;
 }
@@ -139,7 +162,7 @@ function renderTicker() {
 function cardHtml(item) {
   return `
   <article class="news-card">
-    ${item.image ? `<img src="${escapeHtml(item.image)}" data-fallback="${escapeHtml(item.imageFallback || "")}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="if(this.dataset.fallback&&this.src!==this.dataset.fallback){this.src=this.dataset.fallback}else{this.remove()}" />` : ""}
+    ${item.image ? `<img src="${escapeHtml(safeUrl(item.image))}" data-fallback="${escapeHtml(item.imageFallback || "")}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />` : ""}
     <div class="news-body">
       <div class="kicker">
         <span class="source-badge">${escapeHtml(item.source)}</span>
@@ -147,7 +170,7 @@ function cardHtml(item) {
       </div>
       <h3>${escapeHtml(item.title)}</h3>
       ${item.summary ? `<p>${escapeHtml(item.summary)}…</p>` : '<div class="flex-1"></div>'}
-      <a class="read-link mt-5" href="${escapeHtml(item.link)}" target="_blank" rel="noopener">
+      <a class="read-link mt-5" href="${escapeHtml(safeUrl(item.link))}" target="_blank" rel="noopener">
         Leer reportaje oficial <i class="fa-solid fa-arrow-up-right-from-square text-xs"></i>
       </a>
     </div>
@@ -174,7 +197,7 @@ function render() {
   const [first, ...rest] = filtered;
   featured.innerHTML = first ? `
     <article class="featured-card">
-      ${first.image ? `<img src="${escapeHtml(first.image)}" data-fallback="${escapeHtml(first.imageFallback || "")}" alt="" fetchpriority="high" decoding="async" referrerpolicy="no-referrer" onerror="if(this.dataset.fallback&&this.src!==this.dataset.fallback){this.src=this.dataset.fallback}else{this.remove()}" />` : ""}
+      ${first.image ? `<img src="${escapeHtml(safeUrl(first.image))}" data-fallback="${escapeHtml(first.imageFallback || "")}" alt="" fetchpriority="high" decoding="async" referrerpolicy="no-referrer" />` : ""}
       <div class="featured-body">
         <div class="kicker">
           <span class="source-badge">${escapeHtml(first.source)}</span>
@@ -183,7 +206,7 @@ function render() {
         </div>
         <h2>${escapeHtml(first.title)}</h2>
         ${first.summary ? `<p>${escapeHtml(first.summary)}…</p>` : ""}
-        <a class="read-link" href="${escapeHtml(first.link)}" target="_blank" rel="noopener">
+        <a class="read-link" href="${escapeHtml(safeUrl(first.link))}" target="_blank" rel="noopener">
           Leer reportaje oficial <i class="fa-solid fa-arrow-up-right-from-square text-xs"></i>
         </a>
       </div>
@@ -323,6 +346,20 @@ const FIREBASE_CONFIG = {
   appId: "1:147432865743:web:4d0a58741f1e1f0adc5cba",
   measurementId: "G-ZT22W7M6DM",
 };
+
+/* ---------- Correo protegido (anti-hack) ----------
+ * En Firestore NO se guarda el correo en ninguna forma recuperable:
+ * solo emailHash (SHA-256, para verificar identidad). El motor de
+ * avisos consulta el correo por uid en Firebase Auth al enviar. */
+async function sha256Hex(text) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+async function emailHashOnly(email) {
+  const clean = String(email || "").trim().toLowerCase();
+  return clean ? sha256Hex(clean) : "";
+}
+
 let firebasePromise = null;
 let freshGoogleCredential = null; // solo en memoria, nunca se guarda
 
@@ -371,9 +408,12 @@ async function writeProfileDoc(profile) {
   const session = await firebaseUserFor(profile);
   if (!session?.user) return false;
   const { fb, user } = session;
+  const emailHash = await emailHashOnly(profile.email || user.email || "");
   await fb.fsMod.setDoc(fb.fsMod.doc(fb.db, "users", user.uid), {
     name: profile.name || user.displayName || "",
-    email: profile.email || user.email || "",
+    email: fb.fsMod.deleteField(), // borra correo en claro de datos viejos
+    emailEnc: fb.fsMod.deleteField(), // y cualquier cifrado anterior
+    emailHash,
     picture: profile.picture || user.photoURL || "",
     interests: getInterests(),
     emailAlerts: getEmailAlerts(),

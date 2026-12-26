@@ -19,6 +19,9 @@
  *   FIREBASE_SERVICE_ACCOUNT (JSON o ruta) sigue aceptado como respaldo.
  *   RESPAWN_FROM                   remitente, ej. "RESPAWN <avisos@soymr.fun>"
  *   RESPAWN_UNSUBSCRIBE_EMAIL      correo para bajas, ej. avisos@soymr.fun
+ *   El correo NO vive en Firestore: la cuenta de servicio necesita el
+ *   rol Firebase Authentication Admin para consultar el correo por uid
+ *   en Firebase Auth (Identity Toolkit) al momento de enviar.
  * Opcionales:
  *   ALERT_MAX_PER_USER (def. 5)    ALERT_MAX_AGE_HOURS (def. 24)
  */
@@ -131,7 +134,7 @@ function emailHtml(user, items) {
       ${i.summary ? `<p style="color:#444;line-height:1.5;margin:0 0 8px">${escapeHtml(i.summary)}…</p>` : ""}
       <a href="${escapeHtml(i.link)}" style="color:#111;font-weight:bold">Leer reportaje oficial →</a>
     </div>`).join("");
-  const unsub = `mailto:${UNSUB_EMAIL}?subject=${encodeURIComponent("Baja de avisos RESPAWN")}&body=${encodeURIComponent(`Quiero dejar de recibir avisos de RESPAWN (${user.email}).`)}`;
+  const unsub = `mailto:${UNSUB_EMAIL}?subject=${encodeURIComponent("Baja de avisos RESPAWN")}&body=${encodeURIComponent(`Quiero dejar de recibir avisos de RESPAWN.`)}`;
   return `<!doctype html><html lang="es"><body style="margin:0;background:#fff;color:#111">
   <div style="max-width:640px;margin:0 auto;padding:28px 20px;font-family:Arial,sans-serif">
     <div style="border-bottom:3px double #111;padding-bottom:12px">
@@ -223,7 +226,8 @@ async function loadFirestore() {
   const auth = new GoogleAuth({
     ...(credentials ? { credentials } : {}),
     projectId,
-    scopes: ["https://www.googleapis.com/auth/datastore"],
+    scopes: ["https://www.googleapis.com/auth/datastore",
+      "https://www.googleapis.com/auth/firebase"],
   });
   const client = await auth.getClient();
   const base = `https://firestore.googleapis.com/v1/projects/${projectId}`
@@ -264,6 +268,23 @@ async function loadFirestore() {
     async alertExists(id) {
       return Boolean(await fsFetch(`/alertLog/${encodeURIComponent(id)}`));
     },
+    /* Migración: borra email/emailEnc heredados (updateMask los incluye
+       pero fields los omite) y deja solo emailHash si se conoce. */
+    async purgeUserEmail(uid, emailHash) {
+      const q = new URLSearchParams();
+      ["email", "emailEnc", ...(emailHash ? ["emailHash"] : [])]
+        .forEach((f) => q.append("updateMask.fieldPaths", f));
+      await fsFetch(`/users/${encodeURIComponent(uid)}?${q}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          fields: emailHash ? toFirestoreFields({ emailHash }) : {} }),
+      });
+    },
+    /* Correo por uid directo en Firebase Auth (no se guarda en Firestore).
+       Requiere rol Firebase Authentication Admin en la cuenta de servicio. */
+    async lookupEmail(uid) {
+      return lookupEmailByUid(uid, async () => (await client.getAccessToken()).token);
+    },
     async writeAlert(id, fields) {
       await fsFetch(`/alertLog/${encodeURIComponent(id)}`, {
         method: "PATCH",
@@ -271,6 +292,39 @@ async function loadFirestore() {
       });
     },
   };
+}
+
+
+/* ---------- Correo protegido ----------
+ * En Firestore solo vive emailHash; el correo se consulta por uid en
+ * Firebase Auth al enviar y nunca se imprime completo en logs. */
+export const maskEmail = (e) => {
+  const [u, d] = String(e || "").split("@");
+  return d ? `${(u || "?")[0]}***@${d}` : "(sin correo)";
+};
+export const emailHashOf = (e) =>
+  createHash("sha256").update(String(e || "").trim().toLowerCase()).digest("hex");
+
+export async function lookupEmailByUid(uid, getToken, fetchImpl = fetch) {
+  const token = await getToken();
+  if (!token) throw new Error("Google no devolvió access token (revisa WIF/ADC)");
+  const res = await fetchImpl(
+    "https://identitytoolkit.googleapis.com/v1/accounts:lookup", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+        "x-goog-user-project": process.env.FIREBASE_PROJECT_ID || "respawn-6c32d",
+      },
+      body: JSON.stringify({ localId: [uid] }),
+      signal: AbortSignal.timeout(20_000),
+    });
+  if (!res.ok) {
+    throw new Error(`Identity Toolkit ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  }
+  const data = await res.json();
+  const user = (data.users || []).find((u) => u.localId === uid) || data.users?.[0];
+  return String(user?.email || "").trim().toLowerCase();
 }
 
 const logId = (uid, link) => createHash("sha256").update(`${uid}|${link}`).digest("hex");
@@ -287,9 +341,32 @@ async function main() {
     return;
   }
 
-  const users = (await db.listUsers())
-    .filter((u) => u.email && Array.isArray(u.interests) && u.interests.length
-      && u.emailAlerts !== false && !u.unsubscribed);
+  const allUsers = await db.listUsers();
+  // Migración: borrar email/emailEnc heredados; en Firestore solo emailHash.
+  for (const u of allUsers) {
+    if (u.email || u.emailEnc) {
+      try {
+        await db.purgeUserEmail(u.uid, u.email ? emailHashOf(u.email) : (u.emailHash || ""));
+        console.log(`🔒 Correo retirado de Firestore: ${maskEmail(u.email)}`);
+      } catch (err) {
+        console.warn(`⚠️  No se pudo retirar el correo de ${maskEmail(u.email)}: ${err.message}`);
+      }
+      delete u.email; delete u.emailEnc;
+    }
+  }
+  const candidates = allUsers.filter((u) =>
+    Array.isArray(u.interests) && u.interests.length
+    && u.emailAlerts !== false && !u.unsubscribed);
+  const users = [];
+  for (const u of candidates) {
+    try {
+      const email = await db.lookupEmail(u.uid);
+      if (email) users.push({ ...u, email });
+      else console.warn(`⚠️  Sin correo en Firebase Auth para uid ${String(u.uid).slice(0, 6)}…: se salta`);
+    } catch (err) {
+      console.warn(`⚠️  Lookup de correo falló para uid ${String(u.uid).slice(0, 6)}…: ${err.message}; se salta`);
+    }
+  }
   console.log(`👥 ${users.length} usuarios con correo e intereses.`);
 
   for (const user of users) {
@@ -300,11 +377,11 @@ async function main() {
       const id = logId(user.uid, item.link);
       if (!(await db.alertExists(id))) fresh.push({ item, id });
     }
-    if (!fresh.length) { console.log(`— ${user.email}: sin novedades`); continue; }
+    if (!fresh.length) { console.log(`— ${maskEmail(user.email)}: sin novedades`); continue; }
 
     const items = fresh.map((f) => f.item);
     if (DRY_RUN) {
-      console.log(`📧 [dry-run] Para ${user.email} (${user.interests.join(", ")}):`);
+      console.log(`📧 [dry-run] Para ${maskEmail(user.email)} (${user.interests.join(", ")}):`);
       items.forEach((i) => console.log(`   · [${i.source}] ${i.title}\n     ${i.link}`));
       continue;
     }
@@ -330,16 +407,16 @@ async function main() {
       signal: AbortSignal.timeout(20_000),
     });
     if (!res.ok) {
-      console.error(`❌ Resend ${res.status} para ${user.email}: ${await res.text()}`);
+      console.error(`❌ Resend ${res.status} para ${maskEmail(user.email)}: ${await res.text()}`);
       continue; // no se marca como enviado: se reintenta en la próxima corrida
     }
     for (const { item, id } of fresh) {
       await db.writeAlert(id, {
-        uid: user.uid, email: user.email, link: item.link, title: item.title,
+        uid: user.uid, emailHash: emailHashOf(user.email), link: item.link, title: item.title,
         source: item.source, sentAt: new Date(),
       });
     }
-    console.log(`✅ Enviado a ${user.email}: ${items.length} noticias`);
+    console.log(`✅ Enviado a ${maskEmail(user.email)}: ${items.length} noticias`);
   }
   console.log(DRY_RUN ? "✅ Dry-run terminado sin enviar correos." : "✅ Corrida terminada.");
 }

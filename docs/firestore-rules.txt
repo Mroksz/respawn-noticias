@@ -1,0 +1,72 @@
+/* PROPUESTA de reglas endurecidas — NO publicadas. Revisar antes de pegar
+ * en Firebase Console → Firestore → Reglas (proyecto respawn-6c32d).
+ *
+ * Cambios vs. reglas actuales:
+ * - leaderboard: lectura pública (top), escritura solo dueño, con
+ *   validación de tipos/tamaños y lista cerrada de campos.
+ * - users: solo el dueño escribe, dueño y admin leen; se PROHÍBEN
+ *   `email` y `emailEnc`: el correo no se guarda en Firestore en forma
+ *   recuperable, solo emailHash. Los clientes borran ambos campos con
+ *   deleteField (en reglas se ve como ausencia en el documento resultante).
+ *   El motor de avisos consulta el correo por uid en Firebase Auth.
+ * - alertLog: cerrado (solo el motor de avisos con cuenta de servicio,
+ *   que salta las reglas).
+ * Ojo: si un cliente viejo aún escribe `email`, su escritura fallará;
+ * publicar después de desplegar los sitios sin correo en Firestore.
+ */
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email == "okmr50422@gmail.com";
+    }
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+    function str(v, max) { return v is string && v.size() <= max; }
+    function intRange(v, lo, hi) { return v is int && v >= lo && v <= hi; }
+
+    match /leaderboard/{uid} {
+      allow read: if true;
+      allow write: if isOwner(uid)
+        && request.resource.data.keys().hasOnly([
+             'name', 'displayName', 'guestName', 'accountType', 'photo',
+             'photoMeta', 'best', 'streak', 'level', 'games',
+             'lastPlayed', 'updatedAt'])
+        && (!('name' in request.resource.data) || str(request.resource.data.name, 24))
+        && (!('displayName' in request.resource.data) || str(request.resource.data.displayName, 24))
+        && (!('guestName' in request.resource.data) || str(request.resource.data.guestName, 24))
+        && (!('accountType' in request.resource.data)
+            || request.resource.data.accountType in ['google', 'guest'])
+        && (!('photo' in request.resource.data) || str(request.resource.data.photo, 409600))
+        && (!('best' in request.resource.data) || intRange(request.resource.data.best, 0, 1000000))
+        && (!('streak' in request.resource.data) || intRange(request.resource.data.streak, 0, 100000))
+        && (!('level' in request.resource.data) || intRange(request.resource.data.level, 1, 10000))
+        && (!('games' in request.resource.data) || intRange(request.resource.data.games, 0, 1000000));
+    }
+
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow write: if isOwner(userId)
+        && !('email' in request.resource.data)
+        && !('emailEnc' in request.resource.data)
+        && (!('emailHash' in request.resource.data)
+            || (str(request.resource.data.emailHash, 64)
+                && request.resource.data.emailHash.matches('^[0-9a-f]*$')))
+        && (!('name' in request.resource.data) || str(request.resource.data.name, 80))
+        && (!('displayName' in request.resource.data) || str(request.resource.data.displayName, 24))
+        && (!('guestName' in request.resource.data) || str(request.resource.data.guestName, 24))
+        && (!('photo' in request.resource.data) || str(request.resource.data.photo, 409600))
+        && (!('customPhoto' in request.resource.data) || str(request.resource.data.customPhoto, 409600))
+        && (!('interests' in request.resource.data)
+            || (request.resource.data.interests is list
+                && request.resource.data.interests.size() <= 30));
+    }
+
+    match /alertLog/{docId} {
+      allow read, write: if false;
+    }
+  }
+}
