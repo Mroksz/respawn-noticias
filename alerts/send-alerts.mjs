@@ -227,7 +227,8 @@ async function loadFirestore() {
     ...(credentials ? { credentials } : {}),
     projectId,
     scopes: ["https://www.googleapis.com/auth/datastore",
-      "https://www.googleapis.com/auth/firebase"],
+      "https://www.googleapis.com/auth/firebase",
+      "https://www.googleapis.com/auth/cloud-platform"],
   });
   const client = await auth.getClient();
   const base = `https://firestore.googleapis.com/v1/projects/${projectId}`
